@@ -16,6 +16,7 @@ import { useHomeData } from "../../../hooks";
 import { useConfirm } from "../../../context/ConfirmContext";
 import { shareContent, ShareTemplates } from "../../../utils/shareUtils";
 import { useToast } from "../../../context/ToastContext";
+import { useActionSheet } from "../../../context/ActionSheetContext";
 
 interface Props {
   item: MemoryFeedItem;
@@ -26,9 +27,9 @@ export default function MemoryCard({ item, onOpenDetail }: Props) {
   const queryClient = useQueryClient();
   const { confirm } = useConfirm();
   const { showToast } = useToast();
+  const { showActionSheet } = useActionSheet();
   const { couple, myProfile } = useHomeData();
   const isOwner = item.writer_id == null || item.writer_id === myProfile?.id;
-  const [showMenu, setShowMenu] = useState(false);
   const [showHeartAnim, setShowHeartAnim] = useState(false);
 
   // Optimistic UI states
@@ -104,11 +105,9 @@ export default function MemoryCard({ item, onOpenDetail }: Props) {
     } else if (result === 'failed') {
       showToast("링크 복사에 실패했어요.", "error");
     }
-    setShowMenu(false);
   };
 
-  const handleDeleteVisit = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleDeleteVisit = async () => {
     const isConfirmed = await confirm({
       title: "방문 인증 삭제",
       message: "해당 방문 인증을 삭제할까요?",
@@ -149,7 +148,38 @@ export default function MemoryCard({ item, onOpenDetail }: Props) {
       console.error("Delete failed:", err);
       showToast("삭제 중 오류가 발생했습니다.", "error");
     }
-    setShowMenu(false);
+  };
+
+  const handleOpenMoreMenu = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    showActionSheet({
+      target: e,
+      title: item.place.name || "추억",
+      actions: [
+        {
+          label: "공유하기",
+          icon: Share2,
+          variant: "primary",
+          onClick: handleShare,
+        },
+        {
+          label: "상세 정보",
+          icon: ExternalLink,
+          variant: "info",
+          onClick: onOpenDetail,
+        },
+        ...(isOwner
+          ? [
+              {
+                label: "삭제하기",
+                icon: Trash2,
+                isDanger: true,
+                onClick: handleDeleteVisit,
+              },
+            ]
+          : []),
+      ],
+    });
   };
 
   return (
@@ -196,64 +226,15 @@ export default function MemoryCard({ item, onOpenDetail }: Props) {
           </div>
         </div>
 
-        <div className="relative">
+        <div>
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setShowMenu(!showMenu);
-            }}
-            className="text-gray-400 p-2 hover:bg-black/5 rounded-full transition-colors active:scale-95"
+            type="button"
+            onClick={handleOpenMoreMenu}
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-400 transition-all hover:bg-black/5 hover:text-gray-600 active:scale-95"
+            title="더보기"
           >
             <MoreHorizontal size={20} />
           </button>
-
-          <AnimatePresence>
-            {showMenu && (
-              <>
-                <div
-                  className="fixed inset-0 z-10"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowMenu(false);
-                  }}
-                />
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.9, y: -10 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.9, y: -10 }}
-                  className="absolute right-0 top-full mt-2 w-48 bg-white/90 backdrop-blur-xl border border-white/50 rounded-2xl shadow-2xl z-20 overflow-hidden py-1"
-                >
-                  <button
-                    onClick={handleShare}
-                    className="w-full px-4 py-3 text-left text-xs font-bold text-gray-700 hover:bg-rose-50 flex items-center gap-2 transition-colors"
-                  >
-                    <Share2 size={14} /> 공유하기
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenDetail();
-                      setShowMenu(false);
-                    }}
-                    className="w-full px-4 py-3 text-left text-xs font-bold text-gray-700 hover:bg-rose-50 flex items-center gap-2 transition-colors"
-                  >
-                    <ExternalLink size={14} /> 상세 정보
-                  </button>
-                  {isOwner && (
-                    <>
-                      <div className="h-px bg-black/5 my-1" />
-                      <button
-                        onClick={handleDeleteVisit}
-                        className="w-full px-4 py-3 text-left text-xs font-bold text-red-500 hover:bg-red-50 flex items-center gap-2 transition-colors"
-                      >
-                        <Trash2 size={14} /> 삭제하기
-                      </button>
-                    </>
-                  )}
-                </motion.div>
-              </>
-            )}
-          </AnimatePresence>
         </div>
       </div>
 

@@ -1,5 +1,7 @@
 import { TimetableBlock } from "../hooks";
 
+export const MAX_TIMETABLES_PER_USER = 5;
+
 export const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 export const getKSTTodayDow = (): number => {

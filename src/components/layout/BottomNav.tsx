@@ -23,7 +23,8 @@ export default function BottomNav() {
   if (
     location.pathname === "/write" ||
     location.pathname === "/login" ||
-    location.pathname === "/onboarding"
+    location.pathname === "/onboarding" ||
+    location.pathname === "/share"
   ) {
     return null;
   }

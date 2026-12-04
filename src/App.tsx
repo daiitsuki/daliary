@@ -25,6 +25,7 @@ const Profile = lazy(() => import("./pages/Profile"));
 const Places = lazy(() => import("./pages/Places"));
 const Calendar = lazy(() => import("./pages/Calendar"));
 const Games = lazy(() => import("./pages/Games"));
+const ShareReceiver = lazy(() => import("./pages/ShareReceiver"));
 import ProtectedRoute from "./components/auth/ProtectedRoute";
 import BottomNav from "./components/layout/BottomNav";
 
@@ -36,6 +37,7 @@ import { useState, useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ToastProvider } from "./context/ToastContext";
 import { ConfirmProvider } from "./context/ConfirmContext";
+import { ActionSheetProvider } from "./context/ActionSheetContext";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -66,10 +68,11 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <ConfirmProvider>
-          <CoupleProvider>
-            <NotificationsProvider>
-              <CouplePointsProvider>
-                <HomeProvider>
+          <ActionSheetProvider>
+            <CoupleProvider>
+              <NotificationsProvider>
+                <CouplePointsProvider>
+                  <HomeProvider>
                   <div className="fixed inset-0 w-full h-full bg-gray-50 flex justify-center items-center md:py-8 overflow-hidden">
                     <div id="app-container" className="w-full h-full md:max-w-5xl md:h-[90vh] bg-white md:rounded-[32px] md:shadow-2xl md:border-8 md:border-white overflow-hidden relative flex flex-col">
                       <Router>
@@ -121,6 +124,7 @@ function App() {
                                   />
                                   <Route path="/profile" element={<Profile />} />
                                   <Route path="/settings" element={<Settings />} />
+                                  <Route path="/share" element={<ShareReceiver />} />
                                   <Route
                                     path="/onboarding"
                                     element={<Onboarding />}
@@ -151,9 +155,10 @@ function App() {
               </CouplePointsProvider>
             </NotificationsProvider>
           </CoupleProvider>
-        </ConfirmProvider>
-      </ToastProvider>
-    </QueryClientProvider>
+        </ActionSheetProvider>
+      </ConfirmProvider>
+    </ToastProvider>
+  </QueryClientProvider>
   );
 }
 

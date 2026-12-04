@@ -17,9 +17,12 @@ export interface KakaoPlace {
   distance: string;
 }
 
-const getCategory = (place: KakaoPlace): string => {
-  const group = place.category_group_name;
-  const cat = place.category_name;
+export const getKakaoPlaceCategory = (place: {
+  category_group_name?: string;
+  category_name?: string;
+}): string => {
+  const group = place.category_group_name || "";
+  const cat = place.category_name || "";
 
   // 1. 카페 (베이커리, 디저트 포함)
   if (
@@ -89,6 +92,10 @@ const getCategory = (place: KakaoPlace): string => {
   }
 
   return "기타";
+};
+
+const getCategory = (place: KakaoPlace): string => {
+  return getKakaoPlaceCategory(place);
 };
 
 export const usePlaceSearch = () => {

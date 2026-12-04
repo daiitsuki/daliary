@@ -18,6 +18,8 @@ import {
   Loader2,
   CheckCircle,
   Share2,
+  Archive,
+  MoreVertical,
 } from "lucide-react";
 import PlanItemModal from "./PlanItemModal";
 import TripMapModal from "./TripMapModal";
@@ -28,6 +30,7 @@ import { parseTripTitle } from "../../../utils/tripHelpers";
 import { shareContent, ShareTemplates } from "../../../utils/shareUtils";
 import { useConfirm } from "../../../context/ConfirmContext";
 import { useToast } from "../../../context/ToastContext";
+import { useActionSheet, ActionSheetItem } from "../../../context/ActionSheetContext";
 
 interface TripDetailProps {
   trip: Trip;
@@ -61,12 +64,13 @@ const CATEGORY_COLORS: Record<string, string> = {
   etc: "text-gray-500 bg-gray-50",
 };
 
-
-
 export default function TripDetail({ trip, onBack }: TripDetailProps) {
-  const { plans, isPlansLoading, deletePlan } = useTripPlans(trip.id);
+  const { plans, isPlansLoading, updatePlan, deletePlan } = useTripPlans(
+    trip.id,
+  );
   const { confirm } = useConfirm();
   const { showToast } = useToast();
+  const { showActionSheet } = useActionSheet();
   const { rawTitle } = useMemo(() => parseTripTitle(trip.title), [trip.title]);
   const [activeDay, setActiveDay] = useState(1);
   const [isPlanModalOpen, setIsPlanModalOpen] = useState(false);
@@ -76,6 +80,10 @@ export default function TripDetail({ trip, onBack }: TripDetailProps) {
   const [selectedPlanForCert, setSelectedPlanForCert] =
     useState<TripPlan | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+
+  const poolPlans = useMemo(() => {
+    return plans?.filter((p) => p.day_number === 0) || [];
+  }, [plans]);
 
   const daysCount = useMemo(() => {
     const start = new Date(trip.start_date);
@@ -123,7 +131,27 @@ export default function TripDetail({ trip, onBack }: TripDetailProps) {
     }
   };
 
-
+  const handleAssignToDay = async (
+    e: React.MouseEvent,
+    plan: TripPlan,
+    targetDay: number,
+  ) => {
+    e.stopPropagation();
+    try {
+      await updatePlan.mutateAsync({
+        id: plan.id,
+        day_number: targetDay,
+        start_time: plan.start_time || "12:00",
+        end_time: plan.end_time || "13:00",
+      });
+      showToast(
+        `'${plan.place_name || "장소"}'를 Day ${targetDay}에 추가했어요!`,
+        "success",
+      );
+    } catch {
+      showToast("일정 추가에 실패했습니다.", "error");
+    }
+  };
 
   const handleOpenVisitForm = (e: React.MouseEvent, plan: TripPlan) => {
     e.stopPropagation();
@@ -131,11 +159,89 @@ export default function TripDetail({ trip, onBack }: TripDetailProps) {
     setIsVisitFormOpen(true);
   };
 
+  const handleOpenScheduleMenu = (e: React.MouseEvent, plan: TripPlan) => {
+    e.stopPropagation();
+    const isUndecided = !plan.place_name || plan.place_name === "미정";
+
+    const actions: ActionSheetItem[] = [
+      ...(!isUndecided
+        ? [
+            {
+              label: "방문 인증하기",
+              icon: CheckCircle,
+              variant: "primary" as const,
+              onClick: () => handleOpenVisitForm(e, plan),
+            },
+            {
+              label: "네이버 지도",
+              icon: Navigation,
+              variant: "info" as const,
+              onClick: () => {
+                window.open(
+                  `https://map.naver.com/p/search/${encodeURIComponent(plan.place_name || "")}`,
+                  "_blank",
+                  "noopener,noreferrer",
+                );
+              },
+            },
+          ]
+        : []),
+      {
+        label: "삭제",
+        icon: Trash2,
+        isDanger: true,
+        onClick: () => handleDeletePlan(e, plan.id),
+      },
+    ];
+
+    showActionSheet({
+      target: e,
+      title: plan.place_name || "스케줄",
+      actions,
+    });
+  };
+
+  const handleOpenPoolMenu = (e: React.MouseEvent, plan: TripPlan) => {
+    e.stopPropagation();
+    const isUndecided = !plan.place_name || plan.place_name === "미정";
+
+    const actions: ActionSheetItem[] = [
+      ...(!isUndecided
+        ? [
+            {
+              label: "네이버 지도",
+              icon: Navigation,
+              variant: "info" as const,
+              onClick: () => {
+                window.open(
+                  `https://map.naver.com/p/search/${encodeURIComponent(plan.place_name || "")}`,
+                  "_blank",
+                  "noopener,noreferrer",
+                );
+              },
+            },
+          ]
+        : []),
+      {
+        label: "삭제",
+        icon: Trash2,
+        isDanger: true,
+        onClick: () => handleDeletePlan(e, plan.id),
+      },
+    ];
+
+    showActionSheet({
+      target: e,
+      title: plan.place_name || "보관함 장소",
+      actions,
+    });
+  };
+
   const handleDragEnd = (_: any, info: any) => {
     const swipeThreshold = 50;
     if (info.offset.x < -swipeThreshold && activeDay < daysCount) {
       setActiveDay((prev) => prev + 1);
-    } else if (info.offset.x > swipeThreshold && activeDay > 1) {
+    } else if (info.offset.x > swipeThreshold && activeDay > 0) {
       setActiveDay((prev) => prev - 1);
     }
     setTimeout(() => setIsDragging(false), 50);
@@ -143,56 +249,63 @@ export default function TripDetail({ trip, onBack }: TripDetailProps) {
 
   const handleShareTrip = async () => {
     const template = ShareTemplates.trip(rawTitle, trip.id);
-    const result = await shareContent(template.title, template.text, template.url);
-    if (result === 'copied') {
-      showToast("클립보드에 복사되었어요. 메신저에 붙여넣기 해주세요!", "success");
-    } else if (result === 'failed') {
+    const result = await shareContent(
+      template.title,
+      template.text,
+      template.url,
+    );
+    if (result === "copied") {
+      showToast(
+        "클립보드에 복사되었어요. 메신저에 붙여넣기 해주세요!",
+        "success",
+      );
+    } else if (result === "failed") {
       showToast("링크 복사에 실패했어요.", "error");
     }
   };
 
   return (
-    <div className="flex flex-col h-full bg-white overflow-hidden relative">
+    <div className="relative flex h-full flex-col overflow-hidden bg-white">
       {/* Header Section */}
       <motion.div
         variants={itemVariants}
         initial="hidden"
         animate="visible"
-        className="bg-white shrink-0 z-20 px-4 pt-4 pb-2"
+        className="z-20 shrink-0 bg-white px-4 pt-4 pb-2"
       >
-        <div className="flex items-center gap-3 mb-4">
+        <div className="mb-4 flex items-center gap-3">
           <button
             onClick={onBack}
-            className="p-2 -ml-2 text-gray-400 hover:bg-gray-50 rounded-xl transition-all"
+            className="-ml-2 rounded-xl p-2 text-gray-400 transition-all hover:bg-gray-50"
           >
             <ChevronLeft size={24} />
           </button>
-          <div className="flex-1 min-w-0">
-            <h2 className="text-xl font-bold text-gray-800 truncate">
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-xl font-bold text-gray-800">
               {rawTitle}
             </h2>
-            <p className="text-xs font-bold text-rose-500 uppercase tracking-widest mt-0.5">
+            <p className="mt-0.5 text-xs font-bold tracking-widest text-rose-500 uppercase">
               {trip.start_date} ~ {trip.end_date}
             </p>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               onClick={handleShareTrip}
-              className="w-9 h-9 bg-gray-50 hover:bg-rose-50 text-gray-500 hover:text-rose-500 rounded-xl flex items-center justify-center active:scale-95 transition-all border border-gray-100"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-gray-100 bg-gray-50 text-gray-500 transition-all hover:bg-rose-50 hover:text-rose-500 active:scale-95"
               title="여행 계획 공유"
             >
               <Share2 size={16} />
             </button>
             <button
               onClick={() => setIsMapModalOpen(true)}
-              className="w-9 h-9 bg-gray-50 hover:bg-rose-50 text-rose-500 rounded-xl flex items-center justify-center active:scale-95 transition-all border border-gray-100"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-gray-100 bg-gray-50 text-rose-500 transition-all hover:bg-rose-50 active:scale-95"
               title="지도 보기"
             >
               <MapIcon size={16} />
             </button>
             <button
               onClick={handleAddPlan}
-              className="w-9 h-9 bg-rose-500 hover:bg-rose-600 text-white rounded-xl flex items-center justify-center active:scale-95 transition-all shadow-sm"
+              className="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-500 text-white shadow-sm transition-all hover:bg-rose-600 active:scale-95"
               title="계획 추가"
             >
               <Plus size={16} strokeWidth={2.5} />
@@ -200,13 +313,40 @@ export default function TripDetail({ trip, onBack }: TripDetailProps) {
           </div>
         </div>
 
-        {/* Day Selector */}
-        <div className="flex overflow-x-auto no-scrollbar gap-2">
+        {/* Category & Day Selector */}
+        <div className="no-scrollbar flex gap-2 overflow-x-auto">
+          {/* 보관함 카테고리 탭 */}
+          <button
+            onClick={() => setActiveDay(0)}
+            className={`flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-black shadow-sm transition-all active:scale-95 ${
+              activeDay === 0
+                ? "bg-amber-500 text-white shadow-amber-100"
+                : "border border-amber-200/50 bg-amber-50 text-amber-700/80 shadow-transparent hover:bg-amber-100/80"
+            }`}
+          >
+            <Archive
+              size={13}
+              className={activeDay === 0 ? "text-white" : "text-amber-600"}
+            />
+            {poolPlans.length > 0 && (
+              <span
+                className={`flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-none font-black ${
+                  activeDay === 0
+                    ? "bg-white text-amber-600"
+                    : "bg-amber-500 text-white"
+                }`}
+              >
+                {poolPlans.length}
+              </span>
+            )}
+          </button>
+
+          {/* Day 1, Day 2 ... */}
           {Array.from({ length: daysCount }).map((_, i) => (
             <button
               key={i + 1}
               onClick={() => setActiveDay(i + 1)}
-              className={`shrink-0 px-4 py-1.5 rounded-full text-xs font-black transition-all flex items-center gap-1.5 shadow-sm active:scale-95 ${
+              className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-black shadow-sm transition-all active:scale-95 ${
                 activeDay === i + 1
                   ? "bg-rose-500 text-white shadow-rose-100"
                   : "bg-gray-50 text-gray-400/80 shadow-transparent hover:bg-gray-100/80"
@@ -219,9 +359,9 @@ export default function TripDetail({ trip, onBack }: TripDetailProps) {
       </motion.div>
 
       {/* Plans List Area */}
-      <div className="flex-1 overflow-hidden relative">
+      <div className="relative flex-1 overflow-hidden">
         {isPlansLoading ? (
-          <div className="flex justify-center items-center py-20">
+          <div className="flex items-center justify-center py-20">
             <Loader2 className="animate-spin text-rose-400" size={32} />
           </div>
         ) : (
@@ -236,22 +376,152 @@ export default function TripDetail({ trip, onBack }: TripDetailProps) {
               dragConstraints={{ left: 0, right: 0 }}
               onDragStart={() => setIsDragging(true)}
               onDragEnd={handleDragEnd}
-              className="h-full overflow-y-auto p-4 pb-32 space-y-4 custom-scrollbar touch-pan-y"
+              className="custom-scrollbar h-full touch-pan-y space-y-4 overflow-y-auto p-4 pb-32"
             >
-              {(plansByDay[activeDay] || []).length === 0 ? (
+              {activeDay === 0 ? (
+                /* 보관함 목록 */
+                poolPlans.length === 0 ? (
+                  <motion.div
+                    variants={itemVariants}
+                    initial="hidden"
+                    animate="visible"
+                    className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-gray-200 bg-gray-50/30 py-20 text-center"
+                  >
+                    <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-500 shadow-xs">
+                      <Archive size={28} />
+                    </div>
+                    <h3 className="mb-1 text-sm font-bold text-gray-800">
+                      보관함이 비어있어요
+                    </h3>
+                    <p className="max-w-xs text-[10px] leading-relaxed font-medium text-gray-400">
+                      가고 싶은 장소를 미리 모아두세요.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleAddPlan}
+                      className="mt-3.5 flex items-center gap-1.5 rounded-xl bg-amber-500 p-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-amber-600 active:scale-95"
+                    >
+                      <Plus size={14} strokeWidth={2.5} />
+                    </button>
+                  </motion.div>
+                ) : (
+                  <div className="space-y-4">
+                    {poolPlans.map((plan) => {
+                      const Icon =
+                        CATEGORY_ICONS[plan.category] || MoreHorizontal;
+
+                      return (
+                        <motion.div
+                          key={plan.id}
+                          variants={itemVariants}
+                          initial="hidden"
+                          animate="visible"
+                          whileTap={{ scale: 0.98 }}
+                          onClick={() => handleEditPlan(plan)}
+                          className="group relative cursor-pointer overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm select-none"
+                        >
+                          <div className="flex">
+                            <div className="flex w-16 shrink-0 flex-col items-center justify-center gap-2 border-r border-gray-50 bg-amber-50/20 py-4">
+                              <div
+                                className={`rounded-xl p-2 ${CATEGORY_COLORS[plan.category]}`}
+                              >
+                                <Icon size={18} />
+                              </div>
+                              <span className="rounded-md bg-amber-100/70 px-1.5 py-0.5 text-[9px] font-black text-amber-600">
+                                보관중
+                              </span>
+                            </div>
+
+                            <div className="min-w-0 flex-1 p-4 pr-10">
+                              <div className="mb-1 flex items-start justify-between">
+                                <span
+                                  className={`rounded-md px-1.5 py-0.5 text-[8px] font-black tracking-widest uppercase ${CATEGORY_COLORS[plan.category]}`}
+                                >
+                                  {CATEGORY_LABELS[plan.category]}
+                                </span>
+                              </div>
+                              <h3 className="mb-1 truncate text-sm font-black text-gray-800">
+                                {plan.place_name || "미정"}
+                              </h3>
+                              {plan.address && (
+                                <div className="mb-2 flex items-center gap-1 text-gray-400">
+                                  <MapPin size={10} />
+                                  <p className="truncate text-[10px] font-medium">
+                                    {plan.address}
+                                  </p>
+                                </div>
+                              )}
+                              {plan.memo && (
+                                <div className="mb-2 rounded-xl bg-gray-50 p-2.5">
+                                  <p className="line-clamp-2 text-[11px] font-bold text-gray-500">
+                                    {plan.memo}
+                                  </p>
+                                </div>
+                              )}
+
+                              {/* Day 배치 액션 */}
+                              <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-gray-50 pt-2">
+                                <span className="mr-1 shrink-0 text-[10px] font-bold text-gray-400">
+                                  일정에 추가:
+                                </span>
+                                {Array.from({ length: daysCount }).map(
+                                  (_, i) => (
+                                    <button
+                                      key={i + 1}
+                                      type="button"
+                                      onClick={(e) =>
+                                        handleAssignToDay(e, plan, i + 1)
+                                      }
+                                      className="shrink-0 rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-600 transition-all hover:bg-rose-100 active:scale-95"
+                                    >
+                                      Day {i + 1}
+                                    </button>
+                                  ),
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* 더보기 메뉴 버튼 */}
+                          <div className="absolute top-2.5 right-2">
+                            <button
+                              type="button"
+                              onClick={(e) => handleOpenPoolMenu(e, plan)}
+                              className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-400 transition-all hover:bg-gray-100 hover:text-gray-600 active:scale-95"
+                              title="더보기"
+                            >
+                              <MoreVertical size={18} />
+                            </button>
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+                )
+              ) : (plansByDay[activeDay] || []).length === 0 ? (
                 <motion.div
                   variants={itemVariants}
                   initial="hidden"
                   animate="visible"
-                  className="flex flex-col items-center justify-center py-20 text-center bg-gray-50/30 rounded-3xl border border-dashed border-gray-200"
+                  className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-gray-200 bg-gray-50/30 py-20 text-center"
                 >
-                  <Calendar className="text-gray-200 mb-3" size={48} />
-                  <h3 className="text-sm font-bold text-gray-800 mb-1">
+                  <Calendar className="mb-3 text-gray-200" size={48} />
+                  <h3 className="mb-1 text-sm font-bold text-gray-800">
                     계획이 비어있어요
                   </h3>
-                  <p className="text-[10px] text-gray-400 font-medium">
+                  <p className="text-[10px] font-medium text-gray-400">
                     이 날의 멋진 계획을 세워보세요!
                   </p>
+                  {poolPlans.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveDay(0)}
+                      className="mt-3.5 flex items-center gap-1.5 rounded-xl border border-amber-200/60 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-700 shadow-xs transition-all hover:bg-amber-100 active:scale-95"
+                    >
+                      <Archive size={13} className="text-amber-600" />
+                      보관함 장소 가져오기 ({poolPlans.length})
+                    </button>
+                  )}
                 </motion.div>
               ) : (
                 <div className="space-y-4">
@@ -271,12 +541,12 @@ export default function TripDetail({ trip, onBack }: TripDetailProps) {
                           animate="visible"
                           whileTap={{ scale: 0.98 }}
                           onClick={() => handleEditPlan(plan)}
-                          className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden relative group cursor-pointer select-none"
+                          className="group relative cursor-pointer overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm select-none"
                         >
                           <div className="flex">
-                            <div className="w-16 shrink-0 flex flex-col items-center justify-center border-r border-gray-50 py-4 gap-2">
+                            <div className="flex w-16 shrink-0 flex-col items-center justify-center gap-2 border-r border-gray-50 py-4">
                               <div
-                                className={`p-2 rounded-xl ${CATEGORY_COLORS[plan.category]}`}
+                                className={`rounded-xl p-2 ${CATEGORY_COLORS[plan.category]}`}
                               >
                                 <Icon size={18} />
                               </div>
@@ -293,30 +563,30 @@ export default function TripDetail({ trip, onBack }: TripDetailProps) {
                               </div>
                             </div>
 
-                            <div className="flex-1 p-4 min-w-0">
-                              <div className="flex justify-between items-start mb-1">
+                            <div className="min-w-0 flex-1 p-4 pr-10">
+                              <div className="mb-1 flex items-start justify-between">
                                 <span
-                                  className={`text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-md ${CATEGORY_COLORS[plan.category]}`}
+                                  className={`rounded-md px-1.5 py-0.5 text-[8px] font-black tracking-widest uppercase ${CATEGORY_COLORS[plan.category]}`}
                                 >
                                   {CATEGORY_LABELS[plan.category]}
                                 </span>
                               </div>
                               <h3
-                                className={`font-black text-sm mb-1 truncate ${isUndecided ? "text-gray-300" : "text-gray-800"}`}
+                                className={`mb-1 truncate text-sm font-black ${isUndecided ? "text-gray-300" : "text-gray-800"}`}
                               >
                                 {plan.place_name || "미정"}
                               </h3>
                               {plan.address && (
-                                <div className="flex items-center gap-1 text-gray-400 mb-2">
+                                <div className="mb-2 flex items-center gap-1 text-gray-400">
                                   <MapPin size={10} />
-                                  <p className="text-[10px] font-medium truncate">
+                                  <p className="truncate text-[10px] font-medium">
                                     {plan.address}
                                   </p>
                                 </div>
                               )}
                               {plan.memo && (
-                                <div className="p-2.5 bg-gray-50 rounded-xl">
-                                  <p className="text-[11px] font-bold text-gray-500 line-clamp-2">
+                                <div className="rounded-xl bg-gray-50 p-2.5">
+                                  <p className="line-clamp-2 text-[11px] font-bold text-gray-500">
                                     {plan.memo}
                                   </p>
                                 </div>
@@ -324,40 +594,15 @@ export default function TripDetail({ trip, onBack }: TripDetailProps) {
                             </div>
                           </div>
 
-                          <div className="absolute top-2 right-2 flex gap-1 bg-gray-50/80 p-1 rounded-xl border border-gray-100/50">
-                            {!isUndecided && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={(e) => handleOpenVisitForm(e, plan)}
-                                  className="p-1.5 text-gray-400 hover:text-rose-500 hover:bg-white rounded-lg transition-all"
-                                  title="방문 인증하기"
-                                >
-                                  <CheckCircle size={14} strokeWidth={2.5} />
-                                </button>
-                                <a
-                                  href={`https://map.naver.com/p/search/${encodeURIComponent(plan.place_name || "")}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="p-1.5 text-gray-400 hover:text-blue-500 hover:bg-white rounded-lg transition-all flex items-center justify-center"
-                                  title="네이버 지도로 이동"
-                                >
-                                  <Navigation
-                                    size={14}
-                                    fill="currentColor"
-                                    fillOpacity={0.1}
-                                  />
-                                </a>
-                              </>
-                            )}
+                          {/* 더보기 메뉴 버튼 */}
+                          <div className="absolute top-2.5 right-2">
                             <button
                               type="button"
-                              onClick={(e) => handleDeletePlan(e, plan.id)}
-                              className="p-1.5 text-gray-400 hover:text-rose-500 hover:bg-white rounded-lg transition-all"
-                              title="삭제"
+                              onClick={(e) => handleOpenScheduleMenu(e, plan)}
+                              className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-400 transition-all hover:bg-gray-100 hover:text-gray-600 active:scale-95"
+                              title="더보기"
                             >
-                              <Trash2 size={14} />
+                              <MoreVertical size={18} />
                             </button>
                           </div>
                         </motion.div>
@@ -386,7 +631,7 @@ export default function TripDetail({ trip, onBack }: TripDetailProps) {
         onClose={() => setIsMapModalOpen(false)}
         plans={plans || []}
         daysCount={daysCount}
-        activeDay={activeDay}
+        activeDay={activeDay === 0 ? 1 : activeDay}
         setActiveDay={setActiveDay}
       />
 
@@ -394,20 +639,24 @@ export default function TripDetail({ trip, onBack }: TripDetailProps) {
         isOpen={isVisitFormOpen}
         placeName={selectedPlanForCert?.place_name || ""}
         placeAddress={selectedPlanForCert?.address || ""}
-        kakaoPlace={selectedPlanForCert ? {
-          id: `plan_${selectedPlanForCert.id}`,
-          place_name: selectedPlanForCert.place_name || "",
-          address_name: selectedPlanForCert.address || "",
-          road_address_name: selectedPlanForCert.address || "",
-          x: String(selectedPlanForCert.lng || 0),
-          y: String(selectedPlanForCert.lat || 0),
-          category_group_name: selectedPlanForCert.category || "",
-          category_name: selectedPlanForCert.category || "",
-          category_group_code: "",
-          phone: "",
-          place_url: "",
-          distance: "",
-        } : undefined}
+        kakaoPlace={
+          selectedPlanForCert
+            ? {
+                id: `plan_${selectedPlanForCert.id}`,
+                place_name: selectedPlanForCert.place_name || "",
+                address_name: selectedPlanForCert.address || "",
+                road_address_name: selectedPlanForCert.address || "",
+                x: String(selectedPlanForCert.lng || 0),
+                y: String(selectedPlanForCert.lat || 0),
+                category_group_name: selectedPlanForCert.category || "",
+                category_name: selectedPlanForCert.category || "",
+                category_group_code: "",
+                phone: "",
+                place_url: "",
+                distance: "",
+              }
+            : undefined
+        }
         initialDate={(() => {
           if (!selectedPlanForCert) return undefined;
           const start = new Date(trip.start_date);

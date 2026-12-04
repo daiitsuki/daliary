@@ -20,6 +20,8 @@ interface TimetableSettingsModalProps {
   showMemo: boolean;
   fitToScreen: boolean;
   blockHeightMode: "narrow" | "normal" | "wide";
+  currentTimetableName?: string;
+  hasTimetable?: boolean;
   onSave: (
     startHour: number,
     endHour: number,
@@ -130,6 +132,8 @@ const TimetableSettingsModal = ({
   showMemo,
   fitToScreen,
   blockHeightMode,
+  currentTimetableName,
+  hasTimetable = true,
   onSave,
   onResetAll,
 }: TimetableSettingsModalProps) => {
@@ -381,54 +385,61 @@ const TimetableSettingsModal = ({
       </div>
 
       {/* Dangerous Zone */}
-      <div className="mt-4 flex justify-center">
-        <AnimatePresence mode="wait">
-          {isConfirmingReset ? (
-            <motion.div
-              key="confirm"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full rounded-2xl border border-red-100 bg-red-50 p-4 shadow-sm"
-            >
-              <p className="mb-3 text-center text-[11px] font-bold text-red-600">
-                정말 모든 시간표를 지우시겠습니까? 복구할 수 없습니다.
-              </p>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setIsConfirmingReset(false)}
-                  className="flex-1 rounded-xl border border-gray-200 bg-white py-2 text-xs font-black text-gray-500"
-                >
-                  취소
-                </button>
-                <button
-                  onClick={handleReset}
-                  disabled={isResetting}
-                  className="flex flex-1 items-center justify-center rounded-xl bg-red-500 py-2 text-xs font-black text-white shadow-md shadow-red-200"
-                >
-                  {isResetting ? (
-                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                  ) : (
-                    "네, 지울게요"
-                  )}
-                </button>
-              </div>
-            </motion.div>
-          ) : (
-            <motion.button
-              key="reset-btn"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsConfirmingReset(true)}
-              className="flex items-center gap-1 p-2 text-[11px] font-bold text-gray-400 transition-colors hover:text-red-400"
-            >
-              <Trash2 size={12} />
-              모든 데이터 초기화
-            </motion.button>
-          )}
-        </AnimatePresence>
-      </div>
+      {hasTimetable && (
+        <div className="mt-4 flex justify-center">
+          <AnimatePresence mode="wait">
+            {isConfirmingReset ? (
+              <motion.div
+                key="confirm"
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="w-full rounded-2xl border border-red-100 bg-red-50 p-4 shadow-sm"
+              >
+                <p className="mb-3 text-center text-[11px] font-bold text-red-600">
+                  {currentTimetableName
+                    ? `'${currentTimetableName}' 시간표의 모든 일정을 지우시겠습니까? 복구할 수 없습니다.`
+                    : "현재 보고 있는 시간표의 모든 일정을 지우시겠습니까? 복구할 수 없습니다."}
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsConfirmingReset(false)}
+                    className="flex-1 rounded-xl border border-gray-200 bg-white py-2 text-xs font-black text-gray-500"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    disabled={isResetting}
+                    className="flex flex-1 items-center justify-center rounded-xl bg-red-500 py-2 text-xs font-black text-white shadow-md shadow-red-200"
+                  >
+                    {isResetting ? (
+                      <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    ) : (
+                      "네, 지울게요"
+                    )}
+                  </button>
+                </div>
+              </motion.div>
+            ) : (
+              <motion.button
+                key="reset-btn"
+                type="button"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setIsConfirmingReset(true)}
+                className="flex items-center gap-1 p-2 text-[11px] font-bold text-gray-400 transition-colors hover:text-red-400"
+              >
+                <Trash2 size={12} />
+                현재 시간표 일정 비우기
+              </motion.button>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
     </BaseModal>
   );
 };

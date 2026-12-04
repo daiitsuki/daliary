@@ -19,7 +19,7 @@ export default function HomeHeader({}: HomeHeaderProps) {
   const navigate = useNavigate();
   const hasUnread = notifications.some((n) => !n.is_read);
 
-  // 현재 요일 시간표 조회
+  // 현재 요일 대표 시간표 일정 조회
   const todayDow = getKSTTodayDow();
   const { data: blocks = [] } = useQuery({
     queryKey: ["timetable_blocks_today", couple?.id, todayDow],
@@ -27,9 +27,12 @@ export default function HomeHeader({}: HomeHeaderProps) {
       if (!couple?.id) return [];
       const { data, error } = await supabase
         .from("timetable_blocks")
-        .select("id, writer_id, title, start_time, end_time")
+        .select(
+          "id, writer_id, title, start_time, end_time, timetables!inner(is_active)",
+        )
         .eq("couple_id", couple.id)
-        .eq("day_of_week", todayDow);
+        .eq("day_of_week", todayDow)
+        .eq("timetables.is_active", true);
 
       if (error) throw error;
       return data || [];

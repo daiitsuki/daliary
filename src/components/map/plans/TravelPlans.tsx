@@ -17,6 +17,7 @@ import {
   Palmtree,
   Building,
   Share2,
+  MoreVertical,
 } from "lucide-react";
 import { Trip } from "../../../types";
 import TripModal from "./TripModal";
@@ -27,6 +28,7 @@ import { parseTripTitle, TRIP_ICONS } from "../../../utils/tripHelpers";
 import { useConfirm } from "../../../context/ConfirmContext";
 import { generateAndShareBoardingPass } from "../../../utils/boardingPassGenerator";
 import { useToast } from "../../../context/ToastContext";
+import { useActionSheet } from "../../../context/ActionSheetContext";
 
 const ICON_COMPONENTS: Record<string, any> = {
   plane: Plane,
@@ -37,11 +39,10 @@ const ICON_COMPONENTS: Record<string, any> = {
   building: Building,
 };
 
-
-
 export default function TravelPlans() {
   const { trips, isTripsLoading, deleteTrip } = useTrips();
   const { confirm } = useConfirm();
+  const { showActionSheet } = useActionSheet();
   const [searchParams, setSearchParams] = useSearchParams();
   const [isTripModalOpen, setIsTripModalOpen] = useState(false);
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
@@ -84,14 +85,12 @@ export default function TravelPlans() {
     setIsTripModalOpen(true);
   };
 
-  const handleEditTrip = (e: React.MouseEvent, trip: Trip) => {
-    e.stopPropagation();
+  const handleEditTrip = (trip: Trip) => {
     setEditingTrip(trip);
     setIsTripModalOpen(true);
   };
 
-  const handleDeleteTrip = async (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
+  const handleDeleteTrip = async (id: string) => {
     const isConfirmed = await confirm({
       title: "여행 계획 삭제",
       message:
@@ -110,14 +109,44 @@ export default function TravelPlans() {
     setSearchParams(newParams);
   };
 
-  const handleShareBoardingPass = async (e: React.MouseEvent, trip: Trip) => {
-    e.stopPropagation();
+  const handleShareBoardingPass = async (trip: Trip) => {
     if (isSharing) return;
     setIsSharing(true);
-    
+
     await generateAndShareBoardingPass(trip, showToast);
-    
+
     setIsSharing(false);
+  };
+
+  const handleOpenTripMenu = (e: React.MouseEvent, trip: Trip) => {
+    e.stopPropagation();
+    const { rawTitle } = parseTripTitle(trip.title);
+
+    showActionSheet({
+      target: e,
+      title: rawTitle || "여행 계획",
+      actions: [
+        {
+          label: "보딩패스 공유",
+          icon: Share2,
+          variant: "primary",
+          disabled: isSharing,
+          onClick: () => handleShareBoardingPass(trip),
+        },
+        {
+          label: "정보 수정",
+          icon: Edit2,
+          variant: "info",
+          onClick: () => handleEditTrip(trip),
+        },
+        {
+          label: "삭제",
+          icon: Trash2,
+          isDanger: true,
+          onClick: () => handleDeleteTrip(trip.id),
+        },
+      ],
+    });
   };
 
   const handleBack = () => {
@@ -200,23 +229,23 @@ export default function TravelPlans() {
 
   if (isTripsLoading) {
     return (
-      <div className="flex justify-center items-center h-64">
+      <div className="flex h-64 items-center justify-center">
         <Loader2 className="animate-spin text-rose-400" size={32} />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full bg-white">
+    <div className="flex h-full flex-col bg-white">
       {/* Filter Tabs Row */}
       {trips && trips.length > 0 && (
         <motion.div
           variants={itemVariants}
           initial="hidden"
           animate="visible"
-          className="px-4 py-4 pt-2 flex items-center justify-between gap-3 shrink-0"
+          className="flex shrink-0 items-center justify-between gap-3 px-4 py-4 pt-2"
         >
-          <div className="flex gap-2 overflow-x-auto no-scrollbar scroll-smooth">
+          <div className="no-scrollbar flex gap-2 overflow-x-auto scroll-smooth">
             {[
               {
                 id: "all",
@@ -248,7 +277,7 @@ export default function TravelPlans() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveFilter(tab.id as any)}
-                  className={`px-4 py-1.5 rounded-full text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 shadow-sm active:scale-95 ${
+                  className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-black whitespace-nowrap shadow-sm transition-all active:scale-95 ${
                     isActive
                       ? tab.activeClass
                       : "bg-gray-50 text-gray-400 shadow-transparent"
@@ -256,7 +285,7 @@ export default function TravelPlans() {
                 >
                   {tab.label}
                   <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded-full ${
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${
                       isActive
                         ? "bg-white/20 text-white"
                         : "bg-black/5 text-current opacity-60"
@@ -271,7 +300,7 @@ export default function TravelPlans() {
 
           <button
             onClick={handleAddTrip}
-            className="w-9 h-9 bg-rose-500 hover:bg-rose-600 text-white rounded-xl flex items-center justify-center active:scale-95 transition-all shadow-sm shrink-0"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500 text-white shadow-sm transition-all hover:bg-rose-600 active:scale-95"
             title="새 계획"
           >
             <Plus size={16} strokeWidth={3} />
@@ -281,7 +310,7 @@ export default function TravelPlans() {
 
       <div
         {...swipeHandlers}
-        className="flex-1 overflow-y-auto p-4 pt-2 custom-scrollbar pb-32"
+        className="custom-scrollbar flex-1 overflow-y-auto p-4 pt-2 pb-32"
       >
         <AnimatePresence mode="wait">
           {!trips || trips.length === 0 ? (
@@ -291,20 +320,20 @@ export default function TravelPlans() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.2 }}
-              className="text-center py-20 bg-gray-50/30 rounded-[32px] border border-dashed border-gray-200 mt-4 p-8 flex flex-col items-center justify-center"
+              className="mt-4 flex flex-col items-center justify-center rounded-[32px] border border-dashed border-gray-200 bg-gray-50/30 p-8 py-20 text-center"
             >
-              <div className="w-20 h-20 bg-rose-50 rounded-[28px] flex items-center justify-center text-rose-400 mb-4 animate-float">
+              <div className="animate-float mb-4 flex h-20 w-20 items-center justify-center rounded-[28px] bg-rose-50 text-rose-400">
                 <Calendar size={36} strokeWidth={1.5} />
               </div>
-              <h3 className="text-base font-black text-gray-800 mb-1">
+              <h3 className="mb-1 text-base font-black text-gray-800">
                 아직 등록된 여행이 없어요
               </h3>
-              <p className="text-gray-400 text-xs leading-relaxed max-w-[200px] mb-6">
+              <p className="mb-6 max-w-[200px] text-xs leading-relaxed text-gray-400">
                 새롭고 설레는 우리 둘만의 여행 계획을 세워보세요!
               </p>
               <button
                 onClick={handleAddTrip}
-                className="px-5 py-3 bg-rose-500 text-white rounded-2xl text-xs font-black shadow-lg shadow-rose-100 hover:bg-rose-600 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer"
+                className="flex cursor-pointer items-center gap-1.5 rounded-2xl bg-rose-500 px-5 py-3 text-xs font-black text-white shadow-lg shadow-rose-100 transition-all hover:bg-rose-600 active:scale-95"
               >
                 <Plus size={14} strokeWidth={3} />첫 계획 세우기
               </button>
@@ -316,19 +345,19 @@ export default function TravelPlans() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.2 }}
-              className="text-center py-20 bg-gray-50/10 rounded-[32px] border border-dashed border-gray-200 p-8 flex flex-col items-center justify-center"
+              className="flex flex-col items-center justify-center rounded-[32px] border border-dashed border-gray-200 bg-gray-50/10 p-8 py-20 text-center"
             >
-              <div className="w-16 h-16 bg-gray-50 rounded-[24px] flex items-center justify-center text-gray-400 mb-4">
+              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-[24px] bg-gray-50 text-gray-400">
                 <Calendar size={28} strokeWidth={1.5} />
               </div>
-              <h3 className="text-sm font-black text-gray-800 mb-1">
+              <h3 className="mb-1 text-sm font-black text-gray-800">
                 {activeFilter === "upcoming"
                   ? "예정된 여행 계획이 없어요"
                   : activeFilter === "ongoing"
                     ? "현재 진행 중인 여행이 없어요"
                     : "지난 여행 계획이 없어요"}
               </h3>
-              <p className="text-gray-400 text-[11px]">
+              <p className="text-[11px] text-gray-400">
                 필터를 변경하거나 새로운 계획을 추가해 보세요!
               </p>
             </motion.div>
@@ -355,7 +384,7 @@ export default function TravelPlans() {
                   status.type === "ongoing"
                     ? "relative overflow-hidden bg-gradient-to-br from-emerald-50/20 via-white to-white p-5 rounded-[20px] border border-emerald-100/50 flex flex-col gap-4 cursor-pointer shadow-[0_2px_8px_rgba(16,185,129,0.03)] hover:shadow-[0_4px_12px_rgba(16,185,129,0.06)] transition-[background-color,border-color,box-shadow] duration-200"
                     : status.type === "past"
-                      ? "relative overflow-hidden bg-gray-50/40 p-5 rounded-[20px] border border-gray-200/50 flex flex-col gap-4 cursor-pointer shadow-none hover:bg-gray-50/80 transition-[background-color,border-color,box-shadow] duration-200"
+                      ? "relative overflow-hidden bg-gray-50/40 p-4 rounded-[20px] border border-gray-200/50 flex flex-col gap-4 cursor-pointer shadow-none hover:bg-gray-50/80 transition-[background-color,border-color,box-shadow] duration-200"
                       : "relative overflow-hidden bg-white p-5 rounded-[20px] border border-gray-100 flex flex-col gap-4 cursor-pointer shadow-[0_2px_8px_rgba(0,0,0,0.02)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.04)] transition-[background-color,border-color,box-shadow] duration-200";
 
                 const iconBgClass =
@@ -380,24 +409,24 @@ export default function TravelPlans() {
                     onClick={() => handleSelectTrip(trip)}
                     className={cardClasses}
                   >
-                    <div className="flex justify-between items-start">
-                      <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-start justify-between">
+                      <div className="flex min-w-0 items-center gap-3">
                         {/* Minimalist Icon Badge */}
                         <div
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${iconBgClass}`}
+                          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconBgClass}`}
                         >
                           <IconComponent size={20} strokeWidth={2} />
                         </div>
 
                         <div className="min-w-0">
                           {/* Status + Duration Badges */}
-                          <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+                          <div className="mb-1 flex flex-wrap items-center gap-1.5">
                             <span
-                              className={`text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${status.colorClass}`}
+                              className={`rounded-full px-2 py-0.5 text-[9px] font-black tracking-wider uppercase ${status.colorClass}`}
                             >
                               {status.label}
                             </span>
-                            <span className="text-[9px] font-black text-gray-400 bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-full">
+                            <span className="rounded-full border border-gray-100 bg-gray-50 px-2 py-0.5 text-[9px] font-black text-gray-400">
                               {duration}
                             </span>
                           </div>
@@ -407,35 +436,20 @@ export default function TravelPlans() {
                       </div>
 
                       {/* Actions in card */}
-                      <div className="flex gap-1 shrink-0 bg-gray-50/80 p-1 rounded-xl border border-gray-100/50 relative z-10">
+                      <div className="relative z-10 shrink-0">
                         <button
                           type="button"
-                          disabled={isSharing}
-                          onClick={(e) => handleShareBoardingPass(e, trip)}
-                          className="p-1.5 text-gray-400 hover:text-rose-500 hover:bg-white rounded-lg transition-all disabled:opacity-50"
-                          title="보딩패스 공유"
+                          onClick={(e) => handleOpenTripMenu(e, trip)}
+                          className="flex h-9 w-9 items-center justify-center rounded-xl text-gray-400 transition-all hover:bg-gray-100 hover:text-gray-600 active:scale-95"
+                          title="더보기"
                         >
-                          <Share2 size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => handleEditTrip(e, trip)}
-                          className="p-1.5 text-gray-400 hover:text-blue-500 hover:bg-white rounded-lg transition-all"
-                        >
-                          <Edit2 size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => handleDeleteTrip(e, trip.id)}
-                          className="p-1.5 text-gray-400 hover:text-rose-500 hover:bg-white rounded-lg transition-all"
-                        >
-                          <Trash2 size={14} />
+                          <MoreVertical size={18} />
                         </button>
                       </div>
                     </div>
 
                     {/* Dates and Detail Button */}
-                    <div className="flex items-center justify-between pt-3.5 border-t border-gray-50 mt-1">
+                    <div className="mt-1 flex items-center justify-between border-t border-gray-50 pt-3.5">
                       <div className="flex items-center gap-1.5 text-gray-400">
                         <Calendar size={12} className="text-gray-300" />
                         <span className="text-[10px] font-bold">
@@ -445,7 +459,7 @@ export default function TravelPlans() {
                       </div>
 
                       {status.type === "ongoing" ? (
-                        <div className="flex items-center text-[10px] font-black text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg">
+                        <div className="flex items-center rounded-lg bg-emerald-50 px-2.5 py-1 text-[10px] font-black text-emerald-600">
                           일정 보기{" "}
                           <ChevronRight
                             size={10}
@@ -454,7 +468,7 @@ export default function TravelPlans() {
                           />
                         </div>
                       ) : status.type === "past" ? (
-                        <div className="flex items-center text-[10px] font-bold text-gray-400 bg-gray-100 px-2.5 py-1 rounded-lg">
+                        <div className="flex items-center rounded-lg bg-gray-100 px-2.5 py-1 text-[10px] font-bold text-gray-400">
                           기록 보기{" "}
                           <ChevronRight
                             size={10}
@@ -463,7 +477,7 @@ export default function TravelPlans() {
                           />
                         </div>
                       ) : (
-                        <div className="flex items-center text-[10px] font-black text-rose-500 bg-rose-50/50 px-2.5 py-1 rounded-lg">
+                        <div className="flex items-center rounded-lg bg-rose-50/50 px-2.5 py-1 text-[10px] font-black text-rose-500">
                           일정 보기{" "}
                           <ChevronRight
                             size={10}

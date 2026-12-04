@@ -1,13 +1,24 @@
 import { useState, useCallback, useRef } from "react";
 import { toPng } from "html-to-image";
 import { motion } from "framer-motion";
-import { useTimetable, TimetableBlock, TimetableBlockInput } from "../../hooks";
+import {
+  useTimetable,
+  type Timetable,
+  type TimetableBlock,
+  type TimetableBlockInput,
+} from "../../hooks";
+import { MAX_TIMETABLES_PER_USER } from "../../utils/timetableUtils";
 import { useHomeData } from "../../hooks";
 import { useToast } from "../../context/ToastContext";
+import { useConfirm } from "../../context/ConfirmContext";
 import TimetableHeader from "./TimetableHeader";
+import TimetableSwitcherBar from "./TimetableSwitcherBar";
 import TimetableGrid from "./TimetableGrid";
 import TimetableBlockModal from "./TimetableBlockModal";
 import TimetableSettingsModal from "./TimetableSettingsModal";
+import TimetableFormModal, {
+  type TimetableFormMode,
+} from "./TimetableFormModal";
 import PartnerBlockModal from "./PartnerBlockModal";
 
 const STORAGE_KEY = "timetable_settings";
@@ -62,9 +73,29 @@ const getSettings = () => {
 };
 
 const TimetableView = () => {
-  const { myBlocks, partnerBlocks, addBlock, updateBlock, deleteBlock, deleteAllBlocks, loading } = useTimetable();
+  const {
+    myTimetables,
+    partnerTimetables,
+    currentMyTimetable,
+    currentPartnerTimetable,
+    selectMyTimetable,
+    selectPartnerTimetable,
+    myBlocks,
+    partnerBlocks,
+    addBlocks,
+    updateBlock,
+    deleteBlock,
+    clearTimetableBlocks,
+    createTimetable,
+    duplicateTimetable,
+    renameTimetable,
+    setActiveTimetable,
+    deleteTimetable,
+    loading,
+  } = useTimetable();
   const { partnerProfile } = useHomeData();
   const { showToast } = useToast();
+  const { confirm } = useConfirm();
 
   const initialSettings = getSettings();
   const [viewMode, setViewMode] = useState<"my" | "partner">(initialSettings.lastViewMode);
@@ -74,6 +105,16 @@ const TimetableView = () => {
   
   const [showPartnerBlockModal, setShowPartnerBlockModal] = useState(false);
   const [viewingPartnerBlock, setViewingPartnerBlock] = useState<TimetableBlock | null>(null);
+
+  const [timetableFormState, setTimetableFormState] = useState<{
+    isOpen: boolean;
+    mode: TimetableFormMode;
+    target: Timetable | null;
+  }>({
+    isOpen: false,
+    mode: "create",
+    target: null,
+  });
 
   const [defaultDay, setDefaultDay] = useState(1); // 기본 월요일
   const [defaultStartTime, setDefaultStartTime] = useState<string>("09:00");
@@ -139,14 +180,17 @@ const TimetableView = () => {
     try {
       if (editingBlock) {
         await updateBlock(editingBlock.id, dataList[0]);
-        for (let i = 1; i < dataList.length; i++) {
-          await addBlock(dataList[i]);
+        if (dataList.length > 1) {
+          await addBlocks(
+            dataList.slice(1).map((item) => ({
+              ...item,
+              timetable_id: editingBlock.timetable_id,
+            })),
+          );
         }
         showToast("시간표가 수정되었습니다.", "success");
       } else {
-        for (const data of dataList) {
-          await addBlock(data);
-        }
+        await addBlocks(dataList);
         showToast("새 시간표가 추가되었습니다.", "success");
       }
     } catch (error) {
@@ -154,6 +198,123 @@ const TimetableView = () => {
       console.error(error);
     }
   };
+
+  const handleOpenCreateTimetable = useCallback(() => {
+    if (myTimetables.length >= MAX_TIMETABLES_PER_USER) {
+      showToast(
+        `시간표는 최대 ${MAX_TIMETABLES_PER_USER}개까지 만들 수 있습니다.`,
+        "error",
+      );
+      return;
+    }
+    setTimetableFormState({
+      isOpen: true,
+      mode: "create",
+      target: currentMyTimetable,
+    });
+  }, [myTimetables.length, currentMyTimetable, showToast]);
+
+  const handleOpenDuplicateTimetable = useCallback(
+    (timetable: Timetable) => {
+      if (myTimetables.length >= MAX_TIMETABLES_PER_USER) {
+        showToast(
+          `시간표는 최대 ${MAX_TIMETABLES_PER_USER}개까지 만들 수 있습니다.`,
+          "error",
+        );
+        return;
+      }
+      setTimetableFormState({
+        isOpen: true,
+        mode: "duplicate",
+        target: timetable,
+      });
+    },
+    [myTimetables.length, showToast],
+  );
+
+  const handleOpenRenameTimetable = useCallback((timetable: Timetable) => {
+    setTimetableFormState({
+      isOpen: true,
+      mode: "rename",
+      target: timetable,
+    });
+  }, []);
+
+  const handleSetActiveTimetable = useCallback(
+    async (id: string) => {
+      try {
+        await setActiveTimetable(id);
+        showToast("대표 시간표가 변경되었습니다.", "success");
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : "대표 시간표 변경에 실패했습니다.";
+        showToast(message, "error");
+      }
+    },
+    [setActiveTimetable, showToast],
+  );
+
+  const handleDeleteTimetable = useCallback(
+    async (timetable: Timetable) => {
+      const extraNote =
+        timetable.is_active && myTimetables.length > 1
+          ? "\n남은 시간표 중 하나가 자동으로 대표 시간표가 됩니다."
+          : "";
+      const confirmed = await confirm({
+        title: "시간표 삭제",
+        message: `'${timetable.name}' 시간표와 포함된 모든 일정을 삭제할까요?${extraNote}`,
+        confirmText: "삭제",
+        isDanger: true,
+      });
+
+      if (!confirmed) {
+        return;
+      }
+
+      try {
+        await deleteTimetable(timetable.id);
+        showToast("시간표가 삭제되었습니다.", "success");
+      } catch (error) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : "시간표 삭제에 실패했습니다.";
+        showToast(message, "error");
+      }
+    },
+    [confirm, deleteTimetable, myTimetables.length, showToast],
+  );
+
+  const handleSubmitCreateTimetable = useCallback(
+    async ({
+      name,
+      copyFromId,
+      setAsActive,
+    }: {
+      name: string;
+      copyFromId: string | null;
+      setAsActive: boolean;
+    }) => {
+      if (copyFromId) {
+        await duplicateTimetable(copyFromId, name, setAsActive);
+        showToast("시간표가 복제되었습니다.", "success");
+      } else {
+        await createTimetable(name, setAsActive);
+        showToast("새 시간표가 만들어졌습니다.", "success");
+      }
+    },
+    [createTimetable, duplicateTimetable, showToast],
+  );
+
+  const handleSubmitRenameTimetable = useCallback(
+    async (id: string, name: string) => {
+      await renameTimetable(id, name);
+      showToast("시간표 이름이 변경되었습니다.", "success");
+    },
+    [renameTimetable, showToast],
+  );
 
   const handleDelete = async (id: string) => {
     try {
@@ -262,7 +423,17 @@ const TimetableView = () => {
       }
       
       const link = document.createElement("a");
-      const filename = `시간표_${viewMode === "my" ? "내_시간표" : `${partnerProfile?.nickname || '상대방'}님의_시간표`}.png`;
+      const activeTimetableName =
+        viewMode === "my"
+          ? currentMyTimetable?.name
+          : currentPartnerTimetable?.name;
+      const baseName =
+        viewMode === "my"
+          ? "내_시간표"
+          : `${partnerProfile?.nickname || "상대방"}님의_시간표`;
+      const filename = activeTimetableName
+        ? `시간표_${baseName}_${activeTimetableName}.png`
+        : `시간표_${baseName}.png`;
       link.download = filename;
       link.href = dataUrl;
       link.click();
@@ -306,6 +477,22 @@ const TimetableView = () => {
         onExport={handleExport}
       />
 
+      <TimetableSwitcherBar
+        viewMode={viewMode}
+        timetables={viewMode === "my" ? myTimetables : partnerTimetables}
+        selectedTimetable={
+          viewMode === "my" ? currentMyTimetable : currentPartnerTimetable
+        }
+        maxCount={MAX_TIMETABLES_PER_USER}
+        partnerName={partnerProfile?.nickname || "상대방"}
+        onSelect={viewMode === "my" ? selectMyTimetable : selectPartnerTimetable}
+        onCreateNew={handleOpenCreateTimetable}
+        onSetActive={handleSetActiveTimetable}
+        onRename={handleOpenRenameTimetable}
+        onDuplicate={handleOpenDuplicateTimetable}
+        onDelete={handleDeleteTimetable}
+      />
+
       <div className="flex-1 min-h-0 relative">
         {viewMode === "partner" && !partnerProfile ? (
           <div className="absolute inset-0 z-30 flex items-center justify-center pointer-events-none p-4">
@@ -335,6 +522,11 @@ const TimetableView = () => {
           onAddBlock={handleAddBlock}
           isPartnerView={viewMode === "partner"}
           partnerName={partnerProfile?.nickname || "상대방"}
+          selectedTimetableName={
+            viewMode === "my"
+              ? currentMyTimetable?.name
+              : currentPartnerTimetable?.name
+          }
           startHour={startHour}
           endHour={endHour}
           compressionMode={compressionMode}
@@ -367,6 +559,18 @@ const TimetableView = () => {
         onDelete={handleDelete}
       />
 
+      <TimetableFormModal
+        isOpen={timetableFormState.isOpen}
+        mode={timetableFormState.mode}
+        targetTimetable={timetableFormState.target}
+        myTimetables={myTimetables}
+        onClose={() =>
+          setTimetableFormState((prev) => ({ ...prev, isOpen: false }))
+        }
+        onSubmitCreate={handleSubmitCreateTimetable}
+        onSubmitRename={handleSubmitRenameTimetable}
+      />
+
       <TimetableSettingsModal
         isOpen={showSettings}
         onClose={() => setShowSettings(false)}
@@ -380,11 +584,17 @@ const TimetableView = () => {
         showMemo={showMemo}
         fitToScreen={fitToScreen}
         blockHeightMode={blockHeightMode}
+        currentTimetableName={currentMyTimetable?.name}
+        hasTimetable={!!currentMyTimetable}
         onSave={handleSettingsSave}
         onResetAll={async () => {
+          if (!currentMyTimetable) return;
           try {
-            await deleteAllBlocks();
-            showToast("모든 시간표가 초기화되었습니다.", "success");
+            await clearTimetableBlocks(currentMyTimetable.id);
+            showToast(
+              `'${currentMyTimetable.name}' 시간표 일정이 초기화되었습니다.`,
+              "success",
+            );
           } catch (error) {
             showToast("초기화에 실패했습니다.", "error");
             console.error(error);

@@ -73,3 +73,35 @@ self.addEventListener('notificationclick', function(event) {
     })
   );
 });
+
+// [Web Share Target POST 확장 대비 핸들러]
+// 향후 갤러리 앱 등에서 사진을 공유(POST multipart/form-data)할 때
+// 브라우저의 POST 요청을 가로채어 IndexedDB에 저장 후 /share 라우트로 리다이렉트합니다.
+self.addEventListener('fetch', function(event) {
+  const url = new URL(event.request.url);
+
+  if (event.request.method === 'POST' && url.pathname === '/share-target') {
+    event.respondWith(
+      (async () => {
+        try {
+          const formData = await event.request.formData();
+          const title = formData.get('title') || '';
+          const text = formData.get('text') || '';
+          const urlParam = formData.get('url') || '';
+          // 사진(파일) 등 멀티파트 데이터 추출 슬롯
+          // const photo = formData.get('photo');
+          
+          const redirectUrl = new URL('/share', self.location.origin);
+          if (title) redirectUrl.searchParams.set('title', title.toString());
+          if (text) redirectUrl.searchParams.set('text', text.toString());
+          if (urlParam) redirectUrl.searchParams.set('url', urlParam.toString());
+
+          return Response.redirect(redirectUrl.href, 303);
+        } catch (err) {
+          console.error('[ServiceWorker] Share target POST handling error:', err);
+          return Response.redirect('/share', 303);
+        }
+      })()
+    );
+  }
+});

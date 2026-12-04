@@ -25,6 +25,7 @@ interface TimetableGridProps {
   showMemo?: boolean;
   fitToScreen?: boolean;
   blockHeightMode?: "narrow" | "normal" | "wide";
+  selectedTimetableName?: string;
 }
 
 // ──────────────────────────────────────────────
@@ -51,6 +52,7 @@ const TimetableGrid = ({
   showMemo = false,
   fitToScreen = false,
   blockHeightMode = "normal",
+  selectedTimetableName,
 }: TimetableGridProps) => {
   // 단일 스크롤 컨테이너 ref
   const containerRef = useRef<HTMLDivElement>(null);
@@ -126,8 +128,12 @@ const TimetableGrid = ({
             <div>
               <p className="text-sm font-bold text-gray-400">
                 {isPartnerView
-                  ? `${partnerName}님의 시간표가 비어있어요`
-                  : "등록된 시간표가 없어요"}
+                  ? selectedTimetableName
+                    ? `${partnerName}님의 '${selectedTimetableName}' 시간표가 비어있어요`
+                    : `${partnerName}님의 시간표가 비어있어요`
+                  : selectedTimetableName
+                    ? `'${selectedTimetableName}'에 등록된 일정이 없어요`
+                    : "등록된 시간표가 없어요"}
               </p>
               {!isPartnerView && (
                 <p className="text-xs sm:text-sm font-bold text-gray-400 mt-1.5">

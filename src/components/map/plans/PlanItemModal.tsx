@@ -14,6 +14,7 @@ import {
   AlignLeft,
   Flag,
   Equal,
+  Archive,
 } from "lucide-react";
 import TimePicker from "../../common/TimePicker";
 import { useTripPlans } from "../../../hooks";
@@ -198,8 +199,8 @@ export default function PlanItemModal({
         trip_id: tripId,
         day_number: selectedDayNumber,
         category,
-        start_time: startTime,
-        end_time: endTime,
+        start_time: startTime || null,
+        end_time: endTime || null,
         memo,
         place_name: finalPlaceName,
         address,
@@ -226,7 +227,7 @@ export default function PlanItemModal({
       variant="primary"
       icon={
         isSubmitting ? (
-          <div className="animate-spin rounded-full h-5 w-5 border-2 border-white/20 border-t-white" />
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/20 border-t-white" />
         ) : (
           <Check size={20} strokeWidth={3} />
         )
@@ -247,13 +248,29 @@ export default function PlanItemModal({
     >
       <div className="space-y-6 pb-4">
         {/* Day Selection */}
-        <div className="flex overflow-x-auto no-scrollbar gap-2 pb-1">
+        <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1">
+          <button
+            type="button"
+            onClick={() => setSelectedDayNumber(0)}
+            className={`flex shrink-0 items-center gap-1.5 rounded-2xl px-4 py-2.5 text-[12px] font-black transition-all ${
+              selectedDayNumber === 0
+                ? "bg-amber-500 text-white shadow-lg shadow-amber-100"
+                : "border border-amber-200/50 bg-amber-50 text-amber-700/80 hover:bg-amber-100/80"
+            }`}
+          >
+            <Archive
+              size={14}
+              className={
+                selectedDayNumber === 0 ? "text-white" : "text-amber-600"
+              }
+            />
+          </button>
           {Array.from({ length: daysCount }).map((_, i) => (
             <button
               key={i + 1}
               type="button"
               onClick={() => setSelectedDayNumber(i + 1)}
-              className={`shrink-0 px-5 py-2.5 rounded-2xl text-[12px] font-black transition-all ${
+              className={`shrink-0 rounded-2xl px-5 py-2.5 text-[12px] font-black transition-all ${
                 selectedDayNumber === i + 1
                   ? "bg-rose-500 text-white shadow-lg shadow-rose-100"
                   : "bg-gray-50 text-gray-400 hover:bg-gray-100"
@@ -277,14 +294,14 @@ export default function PlanItemModal({
                 key={cat.id}
                 type="button"
                 onClick={() => setCategory(cat.id)}
-                className={`flex flex-col items-center gap-1.5 p-3 rounded-2xl border-2 outline-none transition-all duration-200 ${
+                className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 p-3 transition-all duration-200 outline-none ${
                   active
                     ? `${style} shadow-sm ring-2`
-                    : `bg-gray-50 border-transparent opacity-60 hover:opacity-100 hover:bg-gray-100 focus:opacity-100 focus:bg-white focus:ring-2 ${CATEGORY_FOCUS_STYLES[cat.id]}`
+                    : `border-transparent bg-gray-50 opacity-60 hover:bg-gray-100 hover:opacity-100 focus:bg-white focus:opacity-100 focus:ring-2 ${CATEGORY_FOCUS_STYLES[cat.id]}`
                 }`}
               >
                 <div
-                  className={`w-7 h-7 rounded-full flex items-center justify-center shadow-sm transition-colors ${
+                  className={`flex h-7 w-7 items-center justify-center rounded-full shadow-sm transition-colors ${
                     active
                       ? `${activeColor} text-white`
                       : "bg-white text-gray-400"
@@ -301,66 +318,69 @@ export default function PlanItemModal({
         </div>
 
         {/* Time Section */}
-        <div className="space-y-2">
-          <div className="flex justify-between items-center px-1">
-            <span className="text-[11px] font-black text-gray-400 tracking-wider"></span>
-            <div className="flex items-center gap-3">
-              {startTime && startTime !== endTime ? (
+        {selectedDayNumber === 0 ? (
+          <></>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[11px] font-black tracking-wider text-gray-400"></span>
+              <div className="flex items-center gap-3">
+                {startTime && startTime !== endTime ? (
+                  <button
+                    type="button"
+                    onClick={() => setEndTime(startTime)}
+                    className="flex items-center gap-1 text-[10px] font-bold text-gray-400 transition-colors hover:text-rose-500"
+                  >
+                    <Equal size={10} />
+                    시작시간과 같게
+                  </button>
+                ) : null}
                 <button
                   type="button"
-                  onClick={() => setEndTime(startTime)}
-                  className="text-[10px] font-bold text-gray-400 hover:text-rose-500 transition-colors flex items-center gap-1"
+                  onClick={setTimeUndecided}
+                  className="flex items-center gap-1 text-[10px] font-bold text-gray-400 transition-colors hover:text-rose-500"
                 >
-                  <Equal size={10} />
-                  시작시간과 같게
+                  <Clock size={10} />
+                  나중에 정하기
                 </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={setTimeUndecided}
-                className="text-[10px] font-bold text-gray-400 hover:text-rose-500 transition-colors flex items-center gap-1"
-              >
-                <Clock size={10} />
-                나중에 정하기
-              </button>
+              </div>
+            </div>
+            <div className="flex items-end gap-2">
+              <div className="flex-1">
+                <TimePicker
+                  value={startTime || ""}
+                  onChange={(time) => {
+                    setStartTime(time);
+                    if (endTime && time > endTime) setEndTime(time);
+                  }}
+                />
+              </div>
+              <span className="self-end px-1 pb-4 text-sm font-extrabold text-gray-500">
+                →
+              </span>
+              <div className="flex-1">
+                <TimePicker
+                  value={endTime || ""}
+                  isEndTime
+                  onChange={(time) => {
+                    setEndTime(time);
+                    if (startTime && time < startTime) setEndTime(startTime);
+                  }}
+                />
+              </div>
             </div>
           </div>
-          <div className="flex items-end gap-2">
-            <div className="flex-1">
-              <TimePicker
-                value={startTime || ""}
-                onChange={(time) => {
-                  setStartTime(time);
-                  if (endTime && time > endTime) setEndTime(time);
-                }}
-              />
-            </div>
-            <span className="text-gray-500 font-extrabold px-1 pb-4 self-end text-sm">
-              →
-            </span>
-            <div className="flex-1">
-              <TimePicker
-                value={endTime || ""}
-                isEndTime
-                onChange={(time) => {
-                  setEndTime(time);
-                  if (startTime && time < startTime)
-                    setEndTime(startTime);
-                }}
-              />
-            </div>
-          </div>
-        </div>
+        )}
 
         {/* Place Section */}
         <div className="space-y-2">
-          <div className="flex justify-between items-center px-1">
-            <span className="text-[11px] font-black text-gray-400 tracking-wider"></span>
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[11px] font-black tracking-wider text-gray-400"></span>
             {!placeName && (
               <button
                 type="button"
                 onClick={setPlaceUndecided}
-                className="text-[10px] font-bold text-gray-400 hover:text-rose-500 transition-colors flex items-center gap-1"
+                className="flex items-center gap-1 text-[10px] font-bold text-gray-400 transition-colors hover:text-rose-500"
               >
                 <MapPin size={10} />
                 장소 미정
@@ -386,7 +406,7 @@ export default function PlanItemModal({
                 type="button"
                 onClick={() => handleSearch()}
                 disabled={isSearching}
-                className="px-5 bg-gray-800 text-white rounded-2xl text-xs font-black active:scale-95 transition-all shadow-md shadow-gray-100"
+                className="rounded-2xl bg-gray-800 px-5 text-xs font-black text-white shadow-md shadow-gray-100 transition-all active:scale-95"
               >
                 검색
               </button>
@@ -395,24 +415,24 @@ export default function PlanItemModal({
             <motion.div
               initial={{ opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="p-4 bg-gray-50 rounded-[20px] border border-gray-100/50 relative group"
+              className="group relative rounded-[20px] border border-gray-100/50 bg-gray-50 p-4"
             >
               <div className="flex items-start gap-3">
-                <div className="p-2.5 bg-white rounded-xl shadow-sm text-rose-500">
+                <div className="rounded-xl bg-white p-2.5 text-rose-500 shadow-sm">
                   <MapPin size={16} />
                 </div>
-                <div className="flex-1 min-w-0">
-                  <h4 className="font-black text-gray-800 text-[13px] mb-0.5">
+                <div className="min-w-0 flex-1">
+                  <h4 className="mb-0.5 text-[13px] font-black text-gray-800">
                     {placeName}
                   </h4>
-                  <p className="text-[10px] font-bold text-gray-400 truncate">
+                  <p className="truncate text-[10px] font-bold text-gray-400">
                     {address || "상세 주소 정보 없음"}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={handleClearPlace}
-                  className="px-3 py-1.5 text-[10px] font-bold text-gray-400 hover:text-rose-500 bg-white rounded-xl shadow-sm transition-colors border border-gray-100 self-center"
+                  className="self-center rounded-xl border border-gray-100 bg-white px-3 py-1.5 text-[10px] font-bold text-gray-400 shadow-sm transition-colors hover:text-rose-500"
                 >
                   재검색
                 </button>
@@ -427,12 +447,12 @@ export default function PlanItemModal({
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
-                className="bg-white rounded-[24px] border border-gray-100 overflow-hidden shadow-xl mt-2 max-h-[280px] flex flex-col"
+                className="mt-2 flex max-h-[280px] flex-col overflow-hidden rounded-[24px] border border-gray-100 bg-white shadow-xl"
               >
-                <div className="flex-1 overflow-y-auto custom-scrollbar">
+                <div className="custom-scrollbar flex-1 overflow-y-auto">
                   {isSearching ? (
                     <div className="p-10 text-center">
-                      <div className="animate-spin rounded-full h-6 w-6 border-2 border-rose-50 border-t-rose-500 mx-auto"></div>
+                      <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-rose-50 border-t-rose-500"></div>
                     </div>
                   ) : results.length > 0 ? (
                     <ul className="divide-y divide-gray-50">
@@ -440,19 +460,19 @@ export default function PlanItemModal({
                         <li
                           key={r.id}
                           onClick={() => handleSelectPlace(r)}
-                          className="p-5 hover:bg-rose-50/50 cursor-pointer transition-colors"
+                          className="cursor-pointer p-5 transition-colors hover:bg-rose-50/50"
                         >
-                          <h5 className="font-black text-xs text-gray-800">
+                          <h5 className="text-xs font-black text-gray-800">
                             {r.place_name}
                           </h5>
-                          <p className="text-[10px] font-bold text-gray-400 truncate mt-1">
+                          <p className="mt-1 truncate text-[10px] font-bold text-gray-400">
                             {r.road_address_name || r.address_name}
                           </p>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <div className="p-10 text-center text-[10px] font-black text-gray-300 uppercase tracking-widest">
+                    <div className="p-10 text-center text-[10px] font-black tracking-widest text-gray-300 uppercase">
                       검색 결과가 없습니다
                     </div>
                   )}
@@ -460,7 +480,7 @@ export default function PlanItemModal({
                 <button
                   type="button"
                   onClick={() => setShowSearchResults(false)}
-                  className="w-full py-3 bg-gray-50 text-[10px] font-black text-gray-400 hover:text-gray-600 transition-colors border-t border-gray-100 uppercase tracking-tighter"
+                  className="w-full border-t border-gray-100 bg-gray-50 py-3 text-[10px] font-black tracking-tighter text-gray-400 uppercase transition-colors hover:text-gray-600"
                 >
                   닫기
                 </button>
@@ -475,9 +495,9 @@ export default function PlanItemModal({
             value={memo}
             onChange={(e) => setMemo(e.target.value)}
             placeholder="간단한 메모를 남겨주세요"
-            className="font-bold min-h-[120px]"
+            className="min-h-[120px] font-bold"
           />
-          <div className="absolute right-5 bottom-5 text-gray-200 pointer-events-none">
+          <div className="pointer-events-none absolute right-5 bottom-5 text-gray-200">
             <AlignLeft size={20} />
           </div>
         </div>

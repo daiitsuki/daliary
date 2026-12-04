@@ -37,7 +37,7 @@ export interface Trip {
 export interface TripPlan {
   id: string;
   trip_id: string;
-  day_number: number;
+  day_number: number; // 0: 장소 보관함(미정 풀), 1 이상: 해당 Day 타임테이블
   category: string;
   start_time: string | null;
   end_time: string | null;
@@ -49,6 +49,13 @@ export interface TripPlan {
   order_index: number;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface SharedIncomingData {
+  title?: string | null;
+  text?: string | null;
+  url?: string | null;
+  files?: File[];
 }
 
 export interface CoupleItem {
