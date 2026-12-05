@@ -32,6 +32,9 @@ const CATEGORY_ICONS: Record<string, React.ElementType> = {
 
 const INITIAL_CENTER = { lat: 37.566826, lng: 126.9786567 };
 
+const getNaverMapUrl = (name: string) =>
+  `https://map.naver.com/p/search/${encodeURIComponent(name)}`;
+
 interface WishlistMapProps {
   places: Place[];
 }
@@ -102,11 +105,6 @@ const WishlistMap: React.FC<WishlistMapProps> = ({ places }) => {
     ]);
     setZoom(21 - map.getLevel());
   }, [map]);
-
-  const openNaverMap = (name: string) => {
-    const query = encodeURIComponent(name);
-    window.open(`https://map.naver.com/p/search/${query}`, "_blank");
-  };
 
   const points: PointFeature<Place>[] = useMemo(() => {
     return places
@@ -230,32 +228,39 @@ const WishlistMap: React.FC<WishlistMapProps> = ({ places }) => {
               zIndex={10}
               clickable={true}
             >
-              <div
+              <a
+                href={getNaverMapUrl(place.name)}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="group animate-float pointer-events-auto relative flex cursor-pointer flex-col items-center transition-all duration-200 active:scale-95"
+                onMouseDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (map) {
-                    const currentLevel = map.getLevel();
-                    const targetLatLng = new kakao.maps.LatLng(
-                      place.lat,
-                      place.lng,
-                    );
+                  if (!map) {
+                    e.preventDefault();
+                    return;
+                  }
 
-                    if (currentLevel > 3) {
-                      // 즉시 중심을 맞춘 후 50ms 뒤 부드럽게 줌인 (카카오맵 투영 엔진 동기화 보장)
-                      map.setCenter(targetLatLng);
-                      setTimeout(() => {
-                        map.setLevel(3, {
-                          animate: true,
-                          anchor: targetLatLng,
-                        });
-                      }, 50);
-                    } else {
-                      // 이미 확대된 상태면 즉시 중심 이동 후 네이버 지도 엶
-                      // panTo를 사용하면 이동 애니메이션 도중에 새 탭이 열려 브라우저가 화면 갱신을 멈추므로 어긋나 보입니다.
-                      map.setCenter(targetLatLng);
-                      openNaverMap(place.name);
-                    }
+                  const currentLevel = map.getLevel();
+                  const targetLatLng = new kakao.maps.LatLng(
+                    place.lat,
+                    place.lng,
+                  );
+
+                  if (currentLevel > 3) {
+                    e.preventDefault();
+                    // 즉시 중심을 맞춘 후 50ms 뒤 부드럽게 줌인 (카카오맵 투영 엔진 동기화 보장)
+                    map.setCenter(targetLatLng);
+                    setTimeout(() => {
+                      map.setLevel(3, {
+                        animate: true,
+                        anchor: targetLatLng,
+                      });
+                    }, 50);
+                  } else {
+                    // 이미 확대된 상태면 즉시 중심 이동 후 기본 <a> 링크로 네이버 지도 엶
+                    map.setCenter(targetLatLng);
                   }
                 }}
               >
@@ -274,7 +279,7 @@ const WishlistMap: React.FC<WishlistMapProps> = ({ places }) => {
                 <div
                   className={`h-2.5 w-2.5 rotate-45 border-r-2 border-b-2 bg-white shadow-[4px_4px_10px_rgba(0,0,0,0.05)] ${borderColor}`}
                 ></div>
-              </div>
+              </a>
             </CustomOverlayMap>
           );
         })}

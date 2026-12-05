@@ -1,7 +1,7 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Clock, MapPin, AlignLeft } from "lucide-react";
 import { TimetableBlock } from "../../hooks";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import Button from "../common/Button";
 
 interface PartnerBlockModalProps {
@@ -20,6 +20,29 @@ const PartnerBlockModal = ({ isOpen, onClose, block }: PartnerBlockModalProps) =
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
+
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (isOpen) {
+      window.history.pushState({ modal: "partner-block-modal" }, "");
+      const handlePopState = (event: PopStateEvent) => {
+        if (event.state?.modal !== "partner-block-modal") {
+          onCloseRef.current();
+        }
+      };
+      window.addEventListener("popstate", handlePopState);
+      return () => {
+        window.removeEventListener("popstate", handlePopState);
+        if (window.history.state?.modal === "partner-block-modal") {
+          window.history.back();
+        }
+      };
+    }
+  }, [isOpen]);
 
   const modalVariants = {
     initial: isMobile ? { y: "100%" } : { opacity: 0, scale: 0.95, y: 20 },

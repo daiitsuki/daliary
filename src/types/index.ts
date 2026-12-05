@@ -3,6 +3,7 @@ export interface Profile {
   nickname: string | null;
   avatar_url: string | null;
   couple_id: string | null;
+  birth_date?: string | null;
   updated_at?: string;
   last_active_at?: string;
 }

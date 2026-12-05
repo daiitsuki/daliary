@@ -1,5 +1,16 @@
 import { TimetableBlock } from "../hooks";
 
+export type TimetableViewMode = "my" | "partner" | "together";
+
+export interface FreeTimeSlot {
+  day_of_week: number;
+  start_min: number;
+  end_min: number;
+  start_time: string;
+  end_time: string;
+  duration_min: number;
+}
+
 export const MAX_TIMETABLES_PER_USER = 5;
 
 export const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
@@ -13,6 +24,93 @@ export const getKSTTodayDow = (): number => {
 export const timeToMinutes = (time: string): number => {
   const [h, m] = time.split(":").map(Number);
   return h * 60 + m;
+};
+
+export const minutesToTime = (minutes: number): string => {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+};
+
+export const computeCommonFreeSlots = (
+  myBlocks: TimetableBlock[],
+  partnerBlocks: TimetableBlock[],
+  dayOfWeek: number,
+  rangeStartMin: number,
+  rangeEndMin: number,
+  minDurationMin = 30,
+): FreeTimeSlot[] => {
+  if (rangeEndMin <= rangeStartMin) return [];
+
+  const intervals = [...myBlocks, ...partnerBlocks]
+    .filter((b) => b.day_of_week === dayOfWeek)
+    .map((b) => ({
+      start: Math.max(rangeStartMin, timeToMinutes(b.start_time)),
+      end: Math.min(rangeEndMin, timeToMinutes(b.end_time)),
+    }))
+    .filter((it) => it.end > it.start)
+    .sort((a, b) => a.start - b.start);
+
+  const merged: Array<{ start: number; end: number }> = [];
+  for (const it of intervals) {
+    const prev = merged[merged.length - 1];
+    if (prev && it.start <= prev.end) {
+      prev.end = Math.max(prev.end, it.end);
+    } else {
+      merged.push({ ...it });
+    }
+  }
+
+  const freeSlots: FreeTimeSlot[] = [];
+  let cursor = rangeStartMin;
+
+  for (const busy of merged) {
+    if (busy.start - cursor >= minDurationMin) {
+      freeSlots.push({
+        day_of_week: dayOfWeek,
+        start_min: cursor,
+        end_min: busy.start,
+        start_time: minutesToTime(cursor),
+        end_time: minutesToTime(busy.start),
+        duration_min: busy.start - cursor,
+      });
+    }
+    cursor = Math.max(cursor, busy.end);
+  }
+
+  if (rangeEndMin - cursor >= minDurationMin) {
+    freeSlots.push({
+      day_of_week: dayOfWeek,
+      start_min: cursor,
+      end_min: rangeEndMin,
+      start_time: minutesToTime(cursor),
+      end_time: minutesToTime(rangeEndMin),
+      duration_min: rangeEndMin - cursor,
+    });
+  }
+
+  return freeSlots;
+};
+
+export const findOverlappingBlock = (
+  existingBlocks: TimetableBlock[],
+  dayOfWeek: number,
+  startTime: string,
+  endTime: string,
+  excludeBlockId?: string,
+): TimetableBlock | null => {
+  const newStart = timeToMinutes(startTime);
+  const newEnd = timeToMinutes(endTime);
+
+  return (
+    existingBlocks.find(
+      (b) =>
+        b.day_of_week === dayOfWeek &&
+        b.id !== excludeBlockId &&
+        timeToMinutes(b.start_time) < newEnd &&
+        timeToMinutes(b.end_time) > newStart,
+    ) ?? null
+  );
 };
 
 export const getBlockStyle = (

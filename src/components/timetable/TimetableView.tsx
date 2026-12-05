@@ -7,7 +7,7 @@ import {
   type TimetableBlock,
   type TimetableBlockInput,
 } from "../../hooks";
-import { MAX_TIMETABLES_PER_USER } from "../../utils/timetableUtils";
+import { MAX_TIMETABLES_PER_USER, type TimetableViewMode } from "../../utils/timetableUtils";
 import { useHomeData } from "../../hooks";
 import { useToast } from "../../context/ToastContext";
 import { useConfirm } from "../../context/ConfirmContext";
@@ -34,7 +34,7 @@ const defaultSettings = {
   showMemo: false,
   fitToScreen: false,
   blockHeightMode: "normal" as "narrow" | "normal" | "wide",
-  lastViewMode: "my" as "my" | "partner"
+  lastViewMode: "my" as TimetableViewMode
 };
 
 const getSettings = () => {
@@ -98,7 +98,7 @@ const TimetableView = () => {
   const { confirm } = useConfirm();
 
   const initialSettings = getSettings();
-  const [viewMode, setViewMode] = useState<"my" | "partner">(initialSettings.lastViewMode);
+  const [viewMode, setViewMode] = useState<TimetableViewMode>(initialSettings.lastViewMode);
   const [showBlockModal, setShowBlockModal] = useState(false);
   const [editingBlock, setEditingBlock] = useState<TimetableBlock | null>(null);
   const [isExporting, setIsExporting] = useState(false);
@@ -134,7 +134,7 @@ const TimetableView = () => {
   const [fitToScreen, setFitToScreen] = useState(initialSettings.fitToScreen);
   const [blockHeightMode, setBlockHeightMode] = useState(initialSettings.blockHeightMode);
 
-  const handleViewModeChange = useCallback((mode: "my" | "partner") => {
+  const handleViewModeChange = useCallback((mode: TimetableViewMode) => {
     setViewMode(mode);
     const newSettings = {
       ...getSettings(),
@@ -167,24 +167,31 @@ const TimetableView = () => {
   }, []);
 
   const handleBlockClick = useCallback((block: TimetableBlock) => {
-    if (viewMode === "partner") {
+    const isPartnerBlock =
+      viewMode === "partner" ||
+      (viewMode === "together" && partnerBlocks.some((b) => b.id === block.id));
+    if (isPartnerBlock) {
       setViewingPartnerBlock(block);
       setShowPartnerBlockModal(true);
       return;
     }
     setEditingBlock(block);
     setShowBlockModal(true);
-  }, [viewMode]);
+  }, [viewMode, partnerBlocks]);
 
-  const handleSave = async (dataList: TimetableBlockInput[]) => {
+  const handleSave = async (dataList: TimetableBlockInput[], editId?: string) => {
     try {
-      if (editingBlock) {
-        await updateBlock(editingBlock.id, dataList[0]);
+      if (editId) {
+        await updateBlock(editId, dataList[0]);
         if (dataList.length > 1) {
+          const targetTimetableId =
+            editingBlock?.id === editId
+              ? editingBlock.timetable_id
+              : currentMyTimetable?.id;
           await addBlocks(
             dataList.slice(1).map((item) => ({
               ...item,
-              timetable_id: editingBlock.timetable_id,
+              timetable_id: targetTimetableId,
             })),
           );
         }
@@ -426,11 +433,15 @@ const TimetableView = () => {
       const activeTimetableName =
         viewMode === "my"
           ? currentMyTimetable?.name
-          : currentPartnerTimetable?.name;
+          : viewMode === "partner"
+            ? currentPartnerTimetable?.name
+            : undefined;
       const baseName =
         viewMode === "my"
           ? "내_시간표"
-          : `${partnerProfile?.nickname || "상대방"}님의_시간표`;
+          : viewMode === "partner"
+            ? `${partnerProfile?.nickname || "상대방"}님의_시간표`
+            : "함께_공강_시간표";
       const filename = activeTimetableName
         ? `시간표_${baseName}_${activeTimetableName}.png`
         : `시간표_${baseName}.png`;
@@ -483,9 +494,15 @@ const TimetableView = () => {
         selectedTimetable={
           viewMode === "my" ? currentMyTimetable : currentPartnerTimetable
         }
+        myTimetables={myTimetables}
+        partnerTimetables={partnerTimetables}
+        currentMyTimetable={currentMyTimetable}
+        currentPartnerTimetable={currentPartnerTimetable}
         maxCount={MAX_TIMETABLES_PER_USER}
         partnerName={partnerProfile?.nickname || "상대방"}
         onSelect={viewMode === "my" ? selectMyTimetable : selectPartnerTimetable}
+        onSelectMy={selectMyTimetable}
+        onSelectPartner={selectPartnerTimetable}
         onCreateNew={handleOpenCreateTimetable}
         onSetActive={handleSetActiveTimetable}
         onRename={handleOpenRenameTimetable}
@@ -494,7 +511,7 @@ const TimetableView = () => {
       />
 
       <div className="flex-1 min-h-0 relative">
-        {viewMode === "partner" && !partnerProfile ? (
+        {(viewMode === "partner" || viewMode === "together") && !partnerProfile ? (
           <div className="absolute inset-0 z-30 flex items-center justify-center pointer-events-none p-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
@@ -520,6 +537,7 @@ const TimetableView = () => {
           viewMode={viewMode}
           onBlockClick={handleBlockClick}
           onAddBlock={handleAddBlock}
+          onOpenSettings={() => setShowSettings(true)}
           isPartnerView={viewMode === "partner"}
           partnerName={partnerProfile?.nickname || "상대방"}
           selectedTimetableName={
@@ -552,6 +570,7 @@ const TimetableView = () => {
         isOpen={showBlockModal}
         onClose={() => setShowBlockModal(false)}
         blockToEdit={editingBlock}
+        existingBlocks={myBlocks}
         defaultDay={defaultDay}
         defaultStartTime={defaultStartTime}
         defaultEndTime={defaultEndTime}

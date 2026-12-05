@@ -1,6 +1,6 @@
 import { useMemo, memo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus } from "lucide-react";
+import { Plus, Repeat } from "lucide-react";
 import { Schedule } from "../../hooks";
 
 interface CalendarGridProps {
@@ -148,16 +148,28 @@ const WeekRow = memo(
       return items;
     }, [weekSchedules, days, weekStartStr, weekEndStr]);
 
-    // Max visible lanes (rest handled by "more" indicator or just hidden)
-    // Logic: Mobile h-28 (112px). Top-10 (40px). Available = 72px. Bar = 24px. Max = 3.
+    // Max visible lanes (rest handled by "+N" indicator on each day cell)
     const MAX_LANES = 3;
+
+    const hiddenCountByCol = useMemo(() => {
+      const counts = [0, 0, 0, 0, 0, 0, 0];
+      visibleItems.forEach((item) => {
+        if (item.laneIndex >= MAX_LANES) {
+          for (let c = item.startCol; c < item.startCol + item.colSpan; c++) {
+            if (c >= 0 && c < 7) counts[c]++;
+          }
+        }
+      });
+      return counts;
+    }, [visibleItems]);
 
     return (
       <div className="relative grid grid-cols-7 overflow-hidden bg-white">
         {/* Background Layer: Day Cells */}
-        {days.map((dateObj) => {
+        {days.map((dateObj, colIdx) => {
           const { day, month, year, currentMonth } = dateObj;
           const dStr = formatDateStr(year, month, day);
+          const hiddenCount = hiddenCountByCol[colIdx];
 
           const isActive =
             isDateSelected &&
@@ -192,7 +204,7 @@ const WeekRow = memo(
                   className={`flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-black transition-all sm:text-[13px] ${
                     isToday
                       ? isActive
-                        ? "scale-110 bg-rose-500 text-white shadow-md ring-2 ring-rose-500 ring-offset-2"
+                        ? "scale-105 bg-rose-500 text-white shadow-md ring-2 ring-rose-500 ring-offset-1"
                         : "bg-rose-500 text-white shadow-sm"
                       : isActive
                         ? "scale-110 bg-white text-rose-500 shadow-md ring-2 ring-rose-400"
@@ -206,6 +218,12 @@ const WeekRow = memo(
                   {day}
                 </span>
               </div>
+
+              {hiddenCount > 0 && (
+                <span className="absolute top-1.5 right-1 z-10 text-[8px] font-black leading-none text-rose-400">
+                  +{hiddenCount}
+                </span>
+              )}
             </div>
           );
         })}
@@ -236,8 +254,19 @@ const WeekRow = memo(
                   borderBottomRightRadius: item.isEnd ? "4px" : "0",
                 }}
               >
-                <span className="w-full truncate text-[9px] leading-none font-bold text-white drop-shadow-sm">
-                  {item.title}
+                <span className="flex w-full items-center gap-0.5 truncate text-[9px] leading-none font-bold text-white drop-shadow-sm">
+                  {item.recurrence_type && (
+                    <Repeat
+                      size={8}
+                      strokeWidth={2.5}
+                      className={
+                        item.colSpan > 1
+                          ? "shrink-0 text-white/95"
+                          : "hidden sm:inline shrink-0 text-white/95"
+                      }
+                    />
+                  )}
+                  <span className="truncate">{item.title}</span>
                 </span>
               </div>
             );

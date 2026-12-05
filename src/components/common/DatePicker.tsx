@@ -11,14 +11,20 @@ interface DatePickerProps {
   value: string; // YYYY-MM-DD
   onChange: (date: string) => void;
   label?: string;
+  placeholder?: string;
   variant?: "calendar" | "dropdown";
+  minYear?: number;
+  maxYear?: number;
 }
 
 const DatePicker = ({
   value,
   onChange,
   label,
+  placeholder = "날짜 선택",
   variant = "calendar",
+  minYear = 1950,
+  maxYear,
 }: DatePickerProps) => {
   const parseLocalDate = (dateStr: string) => {
     if (!dateStr) return new Date();
@@ -52,10 +58,11 @@ const DatePicker = ({
   // Dropdown ranges
   const years = useMemo(() => {
     const currentYear = new Date().getFullYear();
+    const upper = maxYear ?? currentYear + 5;
     const ys = [];
-    for (let i = currentYear + 5; i >= 1990; i--) ys.push(i);
+    for (let i = upper; i >= minYear; i--) ys.push(i);
     return ys;
-  }, []);
+  }, [minYear, maxYear]);
   const months = useMemo(() => Array.from({ length: 12 }, (_, i) => i + 1), []);
   const daysInMonth = useMemo(
     () => new Date(selectedYear, selectedMonth, 0).getDate(),
@@ -219,7 +226,9 @@ const DatePicker = ({
         onClick={() => setIsOpen(true)}
         className="w-full flex items-center justify-between px-5 py-4 bg-gray-50 rounded-2xl border-none hover:bg-gray-100/80 transition-all text-sm font-bold text-gray-700"
       >
-        <span>{value || "날짜 선택"}</span>
+        <span className={value ? "text-gray-700" : "text-gray-400"}>
+          {value || placeholder}
+        </span>
         <CalendarIcon size={18} className="text-gray-300" />
       </button>
 

@@ -3,19 +3,22 @@ import { useSearchParams, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { containerVariants, itemVariants } from "../constants/animations";
 import { Calendar as CalendarIcon, Clock } from "lucide-react";
-import { useSchedules, Schedule, ScheduleInput } from "../hooks";
+import { useSchedules, Schedule, ScheduleInput, RecurrenceScope } from "../hooks";
 import { useHolidays } from "../hooks";
 import { useAnniversaries } from "../hooks";
 import { useHomeData } from "../hooks";
 import { useTrips } from "../hooks";
 import { parseTripTitle } from "../utils/tripHelpers";
+import {
+  expandSchedulesInRange,
+  findRepresentativeOccurrence,
+} from "../utils/recurrenceUtils";
 import CalendarHeader from "../components/calendar/CalendarHeader";
 import CalendarGrid from "../components/calendar/CalendarGrid";
 import ScheduleList from "../components/calendar/ScheduleList";
 import ScheduleModal from "../components/calendar/ScheduleModal";
 import TimetableView from "../components/timetable/TimetableView";
 import { TimetableProvider } from "../context/TimetableContext";
-import { useToast } from "../context/ToastContext";
 
 type CalendarTab = "calendar" | "timetable";
 
@@ -23,13 +26,18 @@ const Calendar = () => {
   const [activeTab, setActiveTab] = useState<CalendarTab>("calendar");
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { schedules, addSchedule, updateSchedule, deleteSchedule } =
-    useSchedules();
+  const {
+    schedules,
+    addSchedule,
+    updateSchedule,
+    deleteSchedule,
+    updateRecurringSchedule,
+    deleteRecurringSchedule,
+  } = useSchedules();
   const { holidaySchedules } = useHolidays();
   const { anniversarySchedules } = useAnniversaries();
   const { myProfile, partnerProfile } = useHomeData();
   const { trips } = useTrips();
-  const { showToast } = useToast();
 
   const [syncTrips] = useState<boolean>(() => {
     const stored = localStorage.getItem("syncTripsToCalendar");
@@ -54,16 +62,6 @@ const Calendar = () => {
       };
     });
   }, [trips, syncTrips]);
-
-  const allSchedules = useMemo(() => {
-    const combined = [
-      ...schedules,
-      ...holidaySchedules,
-      ...anniversarySchedules,
-      ...tripSchedules,
-    ];
-    return combined.sort((a, b) => a.start_date.localeCompare(b.start_date));
-  }, [schedules, holidaySchedules, anniversarySchedules, tripSchedules]);
 
   // 1. Date & View States
   const getKSTToday = useCallback(() => {
@@ -115,14 +113,20 @@ const Calendar = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchActive, setIsSearchActive] = useState(false);
   const [showModal, setShowModal] = useState(false);
-  const [editingSchedule, setEditingSchedule] = useState<Schedule | null>(null);
+  const [editingContext, setEditingContext] = useState<{
+    schedule: Schedule;
+    clickedStartDate: string;
+    clickedEndDate: string;
+    occurrenceDate: string;
+    hasExceptions: boolean;
+  } | null>(null);
 
   /** 탭 전환 시 열려있는 ScheduleModal을 강제로 닫음 */
   const handleTabChange = (tab: CalendarTab) => {
     setActiveTab(tab);
     if (tab === "timetable") {
       setShowModal(false);
-      setEditingSchedule(null);
+      setEditingContext(null);
     }
   };
 
@@ -136,35 +140,108 @@ const Calendar = () => {
     return `${y}-${m}-${d}`;
   };
 
+  const { gridStartStr, gridEndStr } = useMemo(() => {
+    const firstDay = new Date(year, month, 1).getDay();
+    const lastDate = new Date(year, month + 1, 0).getDate();
+    const totalCells = Math.ceil((firstDay + lastDate) / 7) * 7;
+    const gridStart = new Date(year, month, 1 - firstDay);
+    const gridEnd = new Date(year, month, 1 - firstDay + totalCells - 1);
+    return {
+      gridStartStr: formatDate(gridStart),
+      gridEndStr: formatDate(gridEnd),
+    };
+  }, [year, month]);
+
+  const allSchedules = useMemo(() => {
+    const expanded = expandSchedulesInRange(schedules, gridStartStr, gridEndStr);
+    const combined = [
+      ...expanded,
+      ...holidaySchedules,
+      ...anniversarySchedules,
+      ...tripSchedules,
+    ];
+    return combined.sort((a, b) => a.start_date.localeCompare(b.start_date));
+  }, [
+    schedules,
+    gridStartStr,
+    gridEndStr,
+    holidaySchedules,
+    anniversarySchedules,
+    tripSchedules,
+  ]);
+
   const visibleSchedules = useMemo(() => {
+    const todayStr = formatDate(getKSTToday());
+
     if (isSearchActive && searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      return allSchedules.filter(
-        (s) =>
-          s.title.toLowerCase().includes(q) ||
-          s.description?.toLowerCase().includes(q),
+      const matchesQuery = (s: Schedule) =>
+        s.title.toLowerCase().includes(q) ||
+        s.description?.toLowerCase().includes(q);
+
+      const matchedUserSchedules = schedules
+        .filter(matchesQuery)
+        .map((s) =>
+          s.recurrence_type
+            ? findRepresentativeOccurrence(s, todayStr)
+            : s,
+        )
+        .filter((s): s is Schedule => s !== null);
+
+      const matchedSystemSchedules = [
+        ...holidaySchedules,
+        ...anniversarySchedules,
+        ...tripSchedules,
+      ].filter(matchesQuery);
+
+      return [...matchedUserSchedules, ...matchedSystemSchedules].sort((a, b) =>
+        a.start_date.localeCompare(b.start_date),
       );
     }
+
     if (isDateSelected) {
       const dateStr = formatDate(selectedDate);
       return allSchedules.filter(
         (s) => dateStr >= s.start_date && dateStr <= s.end_date,
       );
     }
-    return allSchedules.filter((s) => {
-      const startOfMonth = `${year}-${String(month + 1).padStart(2, "0")}-01`;
-      const lastDay = new Date(year, month + 1, 0).getDate();
-      const endOfMonth = `${year}-${String(month + 1).padStart(2, "0")}-${lastDay}`;
-      return s.start_date <= endOfMonth && s.end_date >= startOfMonth;
-    });
+
+    const startOfMonth = `${year}-${String(month + 1).padStart(2, "0")}-01`;
+    const lastDay = new Date(year, month + 1, 0).getDate();
+    const endOfMonth = `${year}-${String(month + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+
+    const monthUserSchedules = schedules
+      .map((s) =>
+        s.recurrence_type
+          ? findRepresentativeOccurrence(s, todayStr, startOfMonth, endOfMonth)
+          : s.start_date <= endOfMonth && s.end_date >= startOfMonth
+            ? s
+            : null,
+      )
+      .filter((s): s is Schedule => s !== null);
+
+    const monthSystemSchedules = [
+      ...holidaySchedules,
+      ...anniversarySchedules,
+      ...tripSchedules,
+    ].filter((s) => s.start_date <= endOfMonth && s.end_date >= startOfMonth);
+
+    return [...monthUserSchedules, ...monthSystemSchedules].sort((a, b) =>
+      a.start_date.localeCompare(b.start_date),
+    );
   }, [
     allSchedules,
+    schedules,
+    holidaySchedules,
+    anniversarySchedules,
+    tripSchedules,
     isSearchActive,
     searchQuery,
     isDateSelected,
     selectedDate,
     year,
     month,
+    getKSTToday,
   ]);
 
   // --- Handlers ---
@@ -236,7 +313,7 @@ const Calendar = () => {
   };
 
   const openAddModal = () => {
-    setEditingSchedule(null);
+    setEditingContext(null);
     setShowModal(true);
   };
 
@@ -247,29 +324,58 @@ const Calendar = () => {
       navigate(`/places?tab=plans&tripId=${tripId}`);
       return;
     }
-    setEditingSchedule(s);
+    const master = s.masterId
+      ? schedules.find((item) => item.id === s.masterId) ?? s
+      : s;
+    const hasExceptions = schedules.some(
+      (item) => item.parent_schedule_id === master.id,
+    );
+    setEditingContext({
+      schedule: master,
+      clickedStartDate: s.start_date,
+      clickedEndDate: s.end_date,
+      occurrenceDate: s.occurrenceDate || s.start_date,
+      hasExceptions,
+    });
     setShowModal(true);
   };
 
-  const handleSave = async (data: ScheduleInput) => {
+  const handleSave = async (data: ScheduleInput, scope?: RecurrenceScope) => {
     try {
-      if (editingSchedule) {
-        await updateSchedule(editingSchedule.id, data);
+      if (editingContext) {
+        if (editingContext.schedule.recurrence_type && scope) {
+          await updateRecurringSchedule({
+            masterId: editingContext.schedule.id,
+            occurrenceDate: editingContext.occurrenceDate,
+            scope,
+            updates: data,
+          });
+        } else {
+          await updateSchedule(editingContext.schedule.id, data);
+        }
       } else {
         await addSchedule(data);
       }
     } catch (error) {
-      showToast("저장에 실패했어요.", "error");
       console.error(error);
+      throw error;
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, scope?: RecurrenceScope) => {
     try {
-      await deleteSchedule(id);
+      if (editingContext?.schedule.recurrence_type && scope) {
+        await deleteRecurringSchedule({
+          masterId: editingContext.schedule.id,
+          occurrenceDate: editingContext.occurrenceDate,
+          scope,
+        });
+      } else {
+        await deleteSchedule(id);
+      }
     } catch (error) {
-      showToast("삭제를 실패했어요.", "error");
       console.error(error);
+      throw error;
     }
   };
 
@@ -386,7 +492,11 @@ const Calendar = () => {
               isOpen={showModal}
               onClose={() => setShowModal(false)}
               initialDate={formatDate(selectedDate)}
-              scheduleToEdit={editingSchedule}
+              scheduleToEdit={editingContext?.schedule ?? null}
+              clickedStartDate={editingContext?.clickedStartDate}
+              clickedEndDate={editingContext?.clickedEndDate}
+              occurrenceDate={editingContext?.occurrenceDate}
+              hasExceptions={editingContext?.hasExceptions}
               onSave={handleSave}
               onDelete={handleDelete}
               myProfile={myProfile}

@@ -1,7 +1,22 @@
-import { useSchedulesContext, Schedule, ScheduleInput } from "../../context/SchedulesContext";
+import {
+  useSchedulesContext,
+  Schedule,
+  ScheduleInput,
+  UpdateRecurringParams,
+  DeleteRecurringParams,
+  RecurrenceType,
+  RecurrenceScope,
+} from "../../context/SchedulesContext";
 
 // Export types for convenience
-export type { Schedule, ScheduleInput };
+export type {
+  Schedule,
+  ScheduleInput,
+  UpdateRecurringParams,
+  DeleteRecurringParams,
+  RecurrenceType,
+  RecurrenceScope,
+};
 
 /**
  * useSchedules 훅은 이제 SchedulesContext를 사용하여
@@ -16,6 +31,8 @@ export const useSchedules = () => {
     addSchedule: context.addSchedule,
     updateSchedule: context.updateSchedule,
     deleteSchedule: context.deleteSchedule,
+    updateRecurringSchedule: context.updateRecurringSchedule,
+    deleteRecurringSchedule: context.deleteRecurringSchedule,
     refresh: context.refresh
   };
 };

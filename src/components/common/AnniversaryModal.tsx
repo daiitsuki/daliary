@@ -193,7 +193,11 @@ const AnniversaryModal = ({ isOpen, onClose }: AnniversaryModalProps) => {
                   >
                     <div className="flex items-center gap-4">
                       <div className="w-10 h-10 rounded-2xl bg-rose-50 flex items-center justify-center text-rose-400 font-black text-xs">
-                        {anniversary.title.includes("주년") ? "YR" : "DAY"}
+                        {anniversary.id.startsWith("anniversary-birthday-")
+                          ? "🎂"
+                          : anniversary.title.includes("주년")
+                            ? "YR"
+                            : "DAY"}
                       </div>
                       <div>
                         <p className="text-[14px] font-black text-gray-800">
@@ -208,13 +212,17 @@ const AnniversaryModal = ({ isOpen, onClose }: AnniversaryModalProps) => {
                         </p>
                       </div>
                     </div>
-                    <div className="bg-rose-500 text-white px-3 py-1.5 rounded-xl text-[12px] font-black shadow-lg shadow-rose-100">
-                      D-
-                      {differenceInDays(
+                    {(() => {
+                      const diff = differenceInDays(
                         parseISO(anniversary.start_date),
                         today,
-                      )}
-                    </div>
+                      );
+                      return (
+                        <div className="bg-rose-500 text-white px-3 py-1.5 rounded-xl text-[12px] font-black shadow-lg shadow-rose-100">
+                          {diff === 0 ? "D-Day" : `D-${diff}`}
+                        </div>
+                      );
+                    })()}
                   </motion.div>
                 ))}
                 {hasMore && (

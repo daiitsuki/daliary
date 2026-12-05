@@ -1,13 +1,16 @@
 import { useState, useEffect, useRef } from "react";
-import { Camera, User, Check } from "lucide-react";
+import { Camera, User, Check, Cake } from "lucide-react";
 import { Profile } from "../../types";
 import { motion, AnimatePresence } from "framer-motion";
 import Input from "../common/Input";
+import DatePicker from "../common/DatePicker";
 
 interface ProfileSectionProps {
   profile: Profile | null;
   nickname: string;
   onNicknameChange: (value: string) => void;
+  birthDate: string;
+  onBirthDateChange: (value: string) => void;
   onAvatarChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onSave?: () => void;
   showSave?: boolean;
@@ -17,6 +20,8 @@ export default function ProfileSection({
   profile,
   nickname,
   onNicknameChange,
+  birthDate,
+  onBirthDateChange,
   onAvatarChange,
   onSave,
   showSave = false,
@@ -100,7 +105,7 @@ export default function ProfileSection({
           />
         </div>
 
-        <div className="w-full max-w-sm">
+        <div className="w-full max-w-sm space-y-4">
           <Input
             value={nickname}
             onChange={(e) => onNicknameChange(e.target.value)}
@@ -124,6 +129,23 @@ export default function ProfileSection({
               </AnimatePresence>
             }
           />
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between px-1">
+              <span className="flex items-center gap-1.5 text-xs font-bold text-gray-500">
+                <Cake size={13} className="text-rose-400" />
+                <span>생일</span>
+              </span>
+            </div>
+            <DatePicker
+              value={birthDate}
+              onChange={onBirthDateChange}
+              variant="dropdown"
+              placeholder="생일을 선택하세요"
+              minYear={1950}
+              maxYear={new Date().getFullYear()}
+            />
+          </div>
         </div>
       </div>
     </section>

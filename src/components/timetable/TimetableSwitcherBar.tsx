@@ -8,16 +8,23 @@ import {
   Trash2,
 } from "lucide-react";
 import type { Timetable } from "../../hooks";
+import type { TimetableViewMode } from "../../utils/timetableUtils";
 import { useActionSheet } from "../../context/ActionSheetContext";
 import type { ActionSheetItem } from "../../context/ActionSheetContext";
 
 interface TimetableSwitcherBarProps {
-  viewMode: "my" | "partner";
+  viewMode: TimetableViewMode;
   timetables: Array<Timetable>;
   selectedTimetable: Timetable | null;
+  myTimetables?: Array<Timetable>;
+  partnerTimetables?: Array<Timetable>;
+  currentMyTimetable?: Timetable | null;
+  currentPartnerTimetable?: Timetable | null;
   maxCount: number;
   partnerName: string;
   onSelect: (id: string) => void;
+  onSelectMy?: (id: string) => void;
+  onSelectPartner?: (id: string) => void;
   onCreateNew: () => void;
   onSetActive: (id: string) => Promise<void>;
   onRename: (timetable: Timetable) => void;
@@ -29,9 +36,15 @@ const TimetableSwitcherBar: React.FC<TimetableSwitcherBarProps> = ({
   viewMode,
   timetables,
   selectedTimetable,
+  myTimetables = [],
+  partnerTimetables = [],
+  currentMyTimetable = null,
+  currentPartnerTimetable = null,
   maxCount,
   partnerName,
   onSelect,
+  onSelectMy,
+  onSelectPartner,
   onCreateNew,
   onSetActive,
   onRename,
@@ -40,6 +53,79 @@ const TimetableSwitcherBar: React.FC<TimetableSwitcherBarProps> = ({
 }) => {
   const { showActionSheet } = useActionSheet();
   const isAtLimit = timetables.length >= maxCount;
+
+  const openPickTimetableMenu = (
+    title: string,
+    list: Array<Timetable>,
+    current: Timetable | null,
+    onPick: ((id: string) => void) | undefined,
+    event: React.MouseEvent<HTMLButtonElement>,
+  ) => {
+    if (!onPick || list.length <= 1) return;
+    showActionSheet({
+      title,
+      actions: list.map((tt) => ({
+        label: tt.is_active ? `${tt.name} (대표)` : tt.name,
+        variant: current?.id === tt.id ? ("primary" as const) : ("default" as const),
+        onClick: () => onPick(tt.id),
+      })),
+      target: event,
+    });
+  };
+
+  if (viewMode === "together") {
+    return (
+      <div className="mb-2 flex items-center justify-between gap-2 px-0.5 sm:mb-3">
+        <div className="no-scrollbar flex min-w-0 items-center gap-1.5 overflow-x-auto py-0.5">
+          <button
+            type="button"
+            onClick={(e) =>
+              openPickTimetableMenu(
+                "비교할 내 시간표",
+                myTimetables,
+                currentMyTimetable,
+                onSelectMy,
+                e,
+              )
+            }
+            className={`flex shrink-0 items-center gap-1.5 rounded-full border border-rose-100 bg-white px-2.5 py-1 text-[11px] font-extrabold text-gray-700 shadow-2xs ${
+              myTimetables.length > 1 ? "hover:bg-rose-50/50 cursor-pointer" : "cursor-default"
+            }`}
+          >
+            <span className="h-2 w-2 rounded-full bg-rose-400" />
+            <span className="max-w-[110px] truncate">
+              나: {currentMyTimetable?.name || "없음"}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) =>
+              openPickTimetableMenu(
+                `비교할 ${partnerName}님 시간표`,
+                partnerTimetables,
+                currentPartnerTimetable,
+                onSelectPartner,
+                e,
+              )
+            }
+            className={`flex shrink-0 items-center gap-1.5 rounded-full border border-sky-100 bg-white px-2.5 py-1 text-[11px] font-extrabold text-gray-700 shadow-2xs ${
+              partnerTimetables.length > 1 ? "hover:bg-sky-50/50 cursor-pointer" : "cursor-default"
+            }`}
+          >
+            <span className="h-2 w-2 rounded-full bg-sky-400" />
+            <span className="max-w-[120px] truncate">
+              {partnerName}: {currentPartnerTimetable?.name || "없음"}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-black text-emerald-600 border border-emerald-100">
+          <span className="h-2 w-2 rounded-xs bg-emerald-400/80" />
+          <span>공통 공강</span>
+        </div>
+      </div>
+    );
+  }
 
   const openManageMenu = (
     timetable: Timetable,

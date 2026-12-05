@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Trash2, MapPin, Loader2, Plus, Edit2 } from "lucide-react";
+import { X, Trash2, MapPin, Loader2, Plus, Edit2, Copy } from "lucide-react";
 import TimePicker from "../common/TimePicker";
 import { TimetableBlock, TimetableBlockInput } from "../../hooks";
 import { usePlaceSearch, KakaoPlace } from "../../hooks";
@@ -9,6 +9,7 @@ import BaseModal from "../common/BaseModal";
 import Button from "../common/Button";
 import Input from "../common/Input";
 import Textarea from "../common/Textarea";
+import { findOverlappingBlock } from "../../utils/timetableUtils";
 
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
@@ -32,10 +33,11 @@ interface TimetableBlockModalProps {
   isOpen: boolean;
   onClose: () => void;
   blockToEdit: TimetableBlock | null;
+  existingBlocks?: TimetableBlock[];
   defaultDay?: number;
   defaultStartTime?: string;
   defaultEndTime?: string;
-  onSave: (dataList: TimetableBlockInput[]) => Promise<void>;
+  onSave: (dataList: TimetableBlockInput[], editId?: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }
 
@@ -43,6 +45,7 @@ const TimetableBlockModal = ({
   isOpen,
   onClose,
   blockToEdit,
+  existingBlocks = [],
   defaultDay = 1,
   defaultStartTime = "09:00",
   defaultEndTime = "10:00",
@@ -60,7 +63,10 @@ const TimetableBlockModal = ({
   const [showPlaceSearch, setShowPlaceSearch] = useState(false);
   const [placeQuery, setPlaceQuery] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [isDuplicating, setIsDuplicating] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const isEditMode = Boolean(blockToEdit) && !isDuplicating;
 
   const { confirm } = useConfirm();
 
@@ -93,6 +99,7 @@ const TimetableBlockModal = ({
       }
       setShowPlaceSearch(false);
       setIsSaving(false);
+      setIsDuplicating(false);
       setErrorMsg(null);
     }
   }, [isOpen, blockToEdit, defaultDay, defaultStartTime, defaultEndTime]);
@@ -130,12 +137,24 @@ const TimetableBlockModal = ({
   const toggleDay = (idx: number) => {
     setSelectedDays((prev) => {
       if (prev.includes(idx)) {
-        if (prev.length === 1) return prev; // Prevent unselecting the last day
         return prev.filter((d) => d !== idx);
-      } else {
-        return [...prev, idx].sort();
       }
+      return [...prev, idx].sort();
     });
+  };
+
+  const handleStartDuplicate = () => {
+    setIsDuplicating(true);
+    setSelectedDays([]);
+    setErrorMsg(null);
+  };
+
+  const handleCancelDuplicate = () => {
+    setIsDuplicating(false);
+    if (blockToEdit) {
+      setSelectedDays([blockToEdit.day_of_week]);
+    }
+    setErrorMsg(null);
   };
 
   const handleStartTimeChange = (time: string) => {
@@ -162,9 +181,40 @@ const TimetableBlockModal = ({
     if (isSaving) return;
     if (!title.trim()) return;
 
+    if (selectedDays.length === 0) {
+      setErrorMsg("최소 1개의 요일을 선택해주세요.");
+      return;
+    }
+
     if (startTime >= endTime) {
       setErrorMsg("종료 시간은 시작 시간보다 늦어야 합니다.");
       return;
+    }
+
+    let overlapping: TimetableBlock | null = null;
+    for (const day of selectedDays) {
+      const found = findOverlappingBlock(
+        existingBlocks,
+        day,
+        startTime,
+        endTime,
+        isEditMode ? blockToEdit?.id : undefined,
+      );
+      if (found) {
+        overlapping = found;
+        break;
+      }
+    }
+
+    if (overlapping) {
+      const proceed = await confirm({
+        title: "겹치는 시간표가 있어요",
+        message: `${DAYS[overlapping.day_of_week]}요일 ${overlapping.start_time}~${overlapping.end_time} '${overlapping.title}' 일정과 시간이 겹쳐요.\n그래도 함께 저장할까요?`,
+        confirmText: "그래도 저장",
+        cancelText: "수정하기",
+        isDanger: false,
+      });
+      if (!proceed) return;
     }
 
     setErrorMsg(null);
@@ -180,7 +230,7 @@ const TimetableBlockModal = ({
         color,
         memo: memo.trim() || null,
       }));
-      await onSave(dataList);
+      await onSave(dataList, isEditMode ? blockToEdit?.id : undefined);
       onClose();
     } catch (err) {
       setErrorMsg("저장 중 오류가 발생했습니다.");
@@ -214,7 +264,7 @@ const TimetableBlockModal = ({
 
   const footerContent = (
     <div className="flex w-full gap-3">
-      {blockToEdit && (
+      {isEditMode && (
         <Button
           variant="danger-ghost"
           onClick={handleDeleteClick}
@@ -227,11 +277,11 @@ const TimetableBlockModal = ({
       <Button
         variant="primary"
         onClick={handleSubmit}
-        disabled={isSaving || !title.trim()}
+        disabled={isSaving || !title.trim() || selectedDays.length === 0}
       >
         {isSaving ? (
           <Loader2 size={16} className="animate-spin" />
-        ) : blockToEdit ? (
+        ) : isEditMode ? (
           "수정 내용 저장"
         ) : (
           "시간표 등록하기"
@@ -244,12 +294,53 @@ const TimetableBlockModal = ({
     <BaseModal
       isOpen={isOpen}
       onClose={onClose}
-      title={blockToEdit ? "시간표 수정" : "새 시간표 추가"}
-      icon={blockToEdit ? Edit2 : Plus}
+      title={
+        isEditMode
+          ? "시간표 수정"
+          : isDuplicating
+            ? "일정 복제하여 추가"
+            : "새 시간표 추가"
+      }
+      icon={isEditMode ? Edit2 : isDuplicating ? Copy : Plus}
       maxWidth="lg"
       footer={footerContent}
     >
       <div className="space-y-7">
+        {isEditMode && (
+          <button
+            type="button"
+            onClick={handleStartDuplicate}
+            className="flex w-full items-center justify-between rounded-2xl border border-rose-100 bg-rose-50/50 px-4 py-3 text-left transition-colors hover:bg-rose-50 active:scale-[0.99]"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-white text-rose-500 shadow-2xs">
+                <Copy size={14} strokeWidth={2.5} />
+              </div>
+              <div>
+                <p className="text-xs font-black text-gray-800">
+                  이 일정 복제해서 추가
+                </p>
+                <p className="text-[11px] font-medium text-gray-500">
+                  같은 과목/일정을 다른 요일이나 시간대에 새로 등록해요
+                </p>
+              </div>
+            </div>
+            <Plus size={16} className="text-rose-400 shrink-0" />
+          </button>
+        )}
+
+        {isDuplicating && (
+          <div className="flex items-center justify-between rounded-2xl border border-rose-100 bg-rose-50/60 px-4 py-3 text-xs font-bold text-rose-500">
+            <span>기존 일정을 복제해 새로 추가해요. 요일과 시간을 선택해주세요.</span>
+            <button
+              type="button"
+              onClick={handleCancelDuplicate}
+              className="ml-2 shrink-0 underline text-rose-400 hover:text-rose-600"
+            >
+              원본 수정
+            </button>
+          </div>
+        )}
         {errorMsg && (
           <div className="flex items-center gap-2 rounded-2xl bg-rose-50 px-4 py-3 text-sm font-bold text-rose-500">
             <X size={16} />
@@ -269,9 +360,16 @@ const TimetableBlockModal = ({
 
         {/* 요일 */}
         <div className="flex flex-col gap-1.5">
-          <label className="ml-1 text-sm font-bold text-gray-700">
-            요일 (중복 선택 가능)
-          </label>
+          <div className="flex items-center justify-between">
+            <label className="ml-1 text-sm font-bold text-gray-700">
+              요일 (중복 선택 가능)
+            </label>
+            {selectedDays.length === 0 && (
+              <span className="text-[11px] font-bold text-rose-500">
+                요일을 선택해주세요
+              </span>
+            )}
+          </div>
           <div className="flex justify-between gap-1.5 sm:gap-2">
             {DAYS.map((day, idx) => {
               const isSelected = selectedDays.includes(idx);

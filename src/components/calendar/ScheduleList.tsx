@@ -1,8 +1,12 @@
 import { useMemo } from "react";
 import { motion, AnimatePresence, Variants } from "framer-motion";
-import { Search, Calendar as CalendarIcon, ChevronRight } from "lucide-react";
+import { Search, Calendar as CalendarIcon, ChevronRight, Repeat } from "lucide-react";
 import { Schedule } from "../../hooks";
 import { Profile } from "../../types";
+import {
+  formatRecurrenceShortLabel,
+  formatRecurrenceSummary,
+} from "../../utils/recurrenceUtils";
 
 interface ScheduleListProps {
   schedules: Schedule[];
@@ -63,6 +67,9 @@ const ScheduleCard = ({
   partnerProfile,
   isToday,
   isPast,
+  isSearchActive,
+  showMonthCount,
+  currentYear,
 }: {
   schedule: Schedule;
   onClick: () => void;
@@ -70,6 +77,9 @@ const ScheduleCard = ({
   partnerProfile: Profile | null;
   isToday?: boolean;
   isPast?: boolean;
+  isSearchActive?: boolean;
+  showMonthCount?: boolean;
+  currentYear: number;
 }) => {
   const isClickable =
     !schedule.id.startsWith("holiday-") &&
@@ -80,9 +90,43 @@ const ScheduleCard = ({
   const dateColor = hexToRgba(baseColor, 0.8);
 
   const isMultiDay = schedule.start_date !== schedule.end_date;
+  const startYear = Number(schedule.start_date.slice(0, 4));
+  const startMonth = Number(schedule.start_date.slice(5, 7));
   const startDay = schedule.start_date.slice(-2);
   const endDay = schedule.end_date.slice(-2);
   const day = isMultiDay ? `${startDay}~${endDay}` : startDay;
+  const searchMonthLabel =
+    startYear !== currentYear
+      ? `'${String(startYear).slice(-2)}.${startMonth}월`
+      : `${startMonth}월`;
+  const isRecurring = Boolean(schedule.recurrence_type);
+  const recurrenceShortLabel = isRecurring
+    ? formatRecurrenceShortLabel(schedule)
+    : "";
+  const recurrenceSummary =
+    isRecurring && isSearchActive
+      ? formatRecurrenceSummary({
+          start_date: schedule.masterStartDate || schedule.start_date,
+          recurrence_type: schedule.recurrence_type,
+          recurrence_interval: schedule.recurrence_interval,
+          recurrence_days_of_week: schedule.recurrence_days_of_week,
+          recurrence_end_date: schedule.recurrence_end_date,
+        })
+      : "";
+  const hasVisibleDescription =
+    Boolean(schedule.description) &&
+    schedule.description !== "공휴일" &&
+    schedule.description !== "기념일";
+  const monthCountPrefix =
+    showMonthCount &&
+    isRecurring &&
+    schedule.occurrenceCountInMonth &&
+    schedule.occurrenceCountInMonth > 1
+      ? `이번 달 ${schedule.occurrenceCountInMonth}회`
+      : "";
+  const subDescription = [monthCountPrefix, hasVisibleDescription ? schedule.description : ""]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <motion.div
@@ -106,11 +150,29 @@ const ScheduleCard = ({
 
       {/* Date Number */}
       <div
-        className={` ${isMultiDay ? "w-16" : "w-12"} h-12 flex-shrink-0 flex items-center justify-center rounded-2xl`}
+        className={` ${isMultiDay ? "w-16" : "w-12"} h-12 flex-shrink-0 flex flex-col items-center justify-center rounded-2xl`}
         style={{ backgroundColor: dateBgColor }}
       >
+        {isSearchActive && (
+          <span
+            className={`${
+              startYear !== currentYear ? "text-[8px]" : "text-[9px]"
+            } font-black leading-none mb-0.5 opacity-80`}
+            style={{ color: dateColor }}
+          >
+            {searchMonthLabel}
+          </span>
+        )}
         <span
-          className={`font-black ${isMultiDay ? "text-base" : "text-xl"}`}
+          className={`font-black leading-none ${
+            isSearchActive
+              ? isMultiDay
+                ? "text-xs"
+                : "text-base"
+              : isMultiDay
+                ? "text-base"
+                : "text-xl"
+          }`}
           style={{ color: dateColor }}
         >
           {day}
@@ -119,9 +181,9 @@ const ScheduleCard = ({
 
       {/* Main Content */}
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-1">
+        <div className="flex items-center gap-1.5 mb-1 min-w-0">
           <span
-            className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider"
+            className="shrink-0 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider"
             style={{
               backgroundColor: hexToRgba(baseColor, 0.1),
               color: hexToRgba(baseColor, 1),
@@ -144,18 +206,27 @@ const ScheduleCard = ({
               TODAY
             </span>
           )}
+          {isRecurring && (
+            <span className="inline-flex items-center gap-1 min-w-0 text-[9px] font-black text-gray-500 bg-gray-100/80 px-2 py-0.5 rounded-full border border-gray-200/60">
+              <Repeat size={9} strokeWidth={2.5} className="shrink-0" />
+              <span className="truncate">{recurrenceShortLabel}</span>
+            </span>
+          )}
         </div>
 
         <h4 className="text-sm sm:text-base font-black text-gray-800 truncate">
           {schedule.title}
         </h4>
-        {schedule.description &&
-          schedule.description !== "공휴일" &&
-          schedule.description !== "기념일" && (
-            <p className="text-[10px] font-bold text-gray-400 truncate mt-0.5">
-              {schedule.description}
-            </p>
-          )}
+        {isSearchActive && recurrenceSummary && (
+          <p className="text-[10px] font-bold text-rose-400 truncate mt-0.5">
+            반복 · {recurrenceSummary}
+          </p>
+        )}
+        {subDescription && (
+          <p className="text-[10px] font-bold text-gray-400 truncate mt-0.5">
+            {subDescription}
+          </p>
+        )}
       </div>
 
       {isClickable && (
@@ -193,6 +264,7 @@ const ScheduleList = ({
   };
 
   const todayStr = formatDate(today);
+  const todayYear = today.getFullYear();
 
   const todaySchedules = useMemo(() => {
     return schedules.filter(
@@ -293,6 +365,8 @@ const ScheduleList = ({
                               myProfile={myProfile}
                               partnerProfile={partnerProfile}
                               isToday={true}
+                              showMonthCount={true}
+                              currentYear={todayYear}
                             />
                           ))}
                         </div>
@@ -316,6 +390,8 @@ const ScheduleList = ({
                               onClick={() => onEditSchedule(s)}
                               myProfile={myProfile}
                               partnerProfile={partnerProfile}
+                              showMonthCount={true}
+                              currentYear={todayYear}
                             />
                           ))}
                         </div>
@@ -340,6 +416,8 @@ const ScheduleList = ({
                               myProfile={myProfile}
                               partnerProfile={partnerProfile}
                               isPast={true}
+                              showMonthCount={true}
+                              currentYear={todayYear}
                             />
                           ))}
                         </div>
@@ -355,6 +433,8 @@ const ScheduleList = ({
                         onClick={() => onEditSchedule(s)}
                         myProfile={myProfile}
                         partnerProfile={partnerProfile}
+                        isSearchActive={isSearchActive}
+                        currentYear={todayYear}
                         isToday={
                           formatDate(today) >= s.start_date &&
                           formatDate(today) <= s.end_date

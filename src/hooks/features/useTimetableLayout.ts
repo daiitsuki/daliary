@@ -99,13 +99,15 @@ export const useTimetableLayout = ({
     [startHour, endHour, hourHeights, totalHeight]
   );
 
-  const hiddenBlocksCount = useMemo(() => {
+  const hiddenBlocks = useMemo(() => {
     return blocks.filter(
       (b) =>
         !visibleDays.includes(b.day_of_week) ||
         !getBlockStyle(b, startHour, endHour, getMinuteY).visible
-    ).length;
+    );
   }, [blocks, startHour, endHour, getMinuteY, visibleDays]);
+
+  const hiddenBlocksCount = hiddenBlocks.length;
 
   const hourCount = endHour - startHour;
   const hours = useMemo(
@@ -120,6 +122,7 @@ export const useTimetableLayout = ({
     hourHeights,
     totalHeight,
     getMinuteY,
+    hiddenBlocks,
     hiddenBlocksCount,
     hours,
   };

@@ -1,11 +1,13 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import { useCouple } from "../hooks";
 import { useToast } from "../context/ToastContext";
 import { useConfirm } from "../context/ConfirmContext";
 import imageCompression from "browser-image-compression";
 import { convertToWebP } from "../utils/imageUtils";
+import { getKSTDateString } from "../utils/dateUtils";
 import { Loader2 } from "lucide-react";
 import { Profile as ProfileType } from "../types";
 import { motion, AnimatePresence } from "framer-motion";
@@ -23,11 +25,13 @@ import ActivityStatsSection from "../components/profile/ActivityStatsSection";
 
 export default function Profile() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { profile: contextProfile, fetchCoupleInfo, signOut } = useCouple();
   const { showToast } = useToast();
   const { confirm } = useConfirm();
   const [profile, setProfile] = useState<ProfileType | null>(null);
   const [nickname, setNickname] = useState("");
+  const [birthDate, setBirthDate] = useState("");
   const [loading, setLoading] = useState(false);
 
   // 이미지 편집 관련 상태
@@ -38,6 +42,7 @@ export default function Profile() {
     if (contextProfile) {
       setProfile(contextProfile);
       setNickname(contextProfile.nickname || "");
+      setBirthDate(contextProfile.birth_date || "");
     }
   }, [contextProfile]);
 
@@ -182,10 +187,61 @@ export default function Profile() {
       if (profileError) throw profileError;
 
       await fetchCoupleInfo();
+      if (profile.couple_id) {
+        await queryClient.invalidateQueries({
+          queryKey: ["home_profiles", profile.couple_id],
+        });
+      }
       showToast("저장되었습니다.", "success");
     } catch (error) {
       console.error(error);
       showToast("저장 실패", "error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleBirthDateSave = async (nextBirthDate: string) => {
+    if (!profile) return;
+
+    const normalized = nextBirthDate || null;
+    if (normalized === (profile.birth_date ?? null)) return;
+
+    if (normalized) {
+      const todayStr = getKSTDateString();
+      if (normalized > todayStr) {
+        showToast("생일은 오늘 이후 날짜로 설정할 수 없어요.", "error");
+        return;
+      }
+    }
+
+    setBirthDate(nextBirthDate);
+    try {
+      setLoading(true);
+      const { error: birthError } = await supabase
+        .from("profiles")
+        .update({ birth_date: normalized })
+        .eq("id", profile.id);
+
+      if (birthError) throw birthError;
+
+      setProfile({ ...profile, birth_date: normalized });
+      await fetchCoupleInfo();
+      if (profile.couple_id) {
+        await queryClient.invalidateQueries({
+          queryKey: ["home_profiles", profile.couple_id],
+        });
+      }
+      showToast(
+        normalized
+          ? "생일이 저장되어 기념일에 등록되었어요."
+          : "생일 정보가 초기화되었어요.",
+        "success",
+      );
+    } catch (error) {
+      console.error(error);
+      setBirthDate(profile.birth_date || "");
+      showToast("생일 저장에 실패했어요.", "error");
     } finally {
       setLoading(false);
     }
@@ -208,6 +264,8 @@ export default function Profile() {
             profile={profile}
             nickname={nickname}
             onNicknameChange={setNickname}
+            birthDate={birthDate}
+            onBirthDateChange={handleBirthDateSave}
             onAvatarChange={handleAvatarSelect}
             onSave={() => handleSave()}
             showSave={!!hasNicknameChanged}

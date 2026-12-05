@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Heart, UserPlus, User, Menu, Bell } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -12,12 +12,56 @@ import { getKSTTodayDow, timeToMinutes } from "../../utils/timetableUtils";
 
 interface HomeHeaderProps {}
 
+const formatCountdown = (mins: number): string => {
+  if (mins < 60) return `${mins}분`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m === 0 ? `${h}시간` : `${h}시간 ${m}분`;
+};
+
+interface ScheduleStatus {
+  kind: "ongoing" | "upcoming";
+  title: string;
+  subLabel: string;
+}
+
+const ScheduleStatusBadge = ({
+  status,
+  onClick,
+}: {
+  status: ScheduleStatus;
+  onClick: () => void;
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="mt-1 flex max-w-[108px] flex-col items-center rounded-lg bg-gray-100/80 px-2 py-1 hover:bg-gray-200/80 transition-colors"
+  >
+    <span className="w-full truncate text-[10px] font-bold leading-tight text-gray-700">
+      {status.title}
+    </span>
+    <span
+      className={`text-[9px] font-bold leading-tight tabular-nums ${
+        status.kind === "ongoing" ? "text-rose-500" : "text-gray-400"
+      }`}
+    >
+      {status.subLabel}
+    </span>
+  </button>
+);
+
 export default function HomeHeader({}: HomeHeaderProps) {
   const { myProfile, partnerProfile, dDay, couple } = useHomeData();
   const { profile } = useCouple();
   const { notifications } = useNotifications();
   const navigate = useNavigate();
   const hasUnread = notifications.some((n) => !n.is_read);
+
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   // 현재 요일 대표 시간표 일정 조회
   const todayDow = getKSTTodayDow();
@@ -41,24 +85,48 @@ export default function HomeHeader({}: HomeHeaderProps) {
     staleTime: 1000 * 60 * 5,
   });
 
-  const now = new Date();
-  const kst = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Seoul" }));
+  const kst = new Date(
+    new Date(nowTick).toLocaleString("en-US", { timeZone: "Asia/Seoul" }),
+  );
   const currentMinutes = kst.getHours() * 60 + kst.getMinutes();
 
   const myBlocks = blocks.filter((b) => b.writer_id === profile?.id);
   const partnerBlocks = blocks.filter((b) => b.writer_id !== profile?.id);
 
-  const getCurrentBlockTitle = (userBlocks: any[]) => {
+  const getScheduleStatus = (userBlocks: any[]): ScheduleStatus | null => {
     const current = userBlocks.find((b) => {
       const start = timeToMinutes(b.start_time);
       const end = timeToMinutes(b.end_time);
       return currentMinutes >= start && currentMinutes < end;
     });
-    return current ? current.title : null;
+    if (current) {
+      const remaining = Math.max(1, timeToMinutes(current.end_time) - currentMinutes);
+      return {
+        kind: "ongoing",
+        title: current.title,
+        subLabel: `종료 ${formatCountdown(remaining)} 전`,
+      };
+    }
+
+    const upcoming = userBlocks
+      .filter((b) => timeToMinutes(b.start_time) > currentMinutes)
+      .sort(
+        (a, b) => timeToMinutes(a.start_time) - timeToMinutes(b.start_time),
+      )[0];
+    if (upcoming) {
+      const until = timeToMinutes(upcoming.start_time) - currentMinutes;
+      return {
+        kind: "upcoming",
+        title: upcoming.title,
+        subLabel: `${formatCountdown(until)} 후`,
+      };
+    }
+
+    return null;
   };
 
-  const myCurrentSchedule = getCurrentBlockTitle(myBlocks);
-  const partnerCurrentSchedule = getCurrentBlockTitle(partnerBlocks);
+  const myScheduleStatus = getScheduleStatus(myBlocks);
+  const partnerScheduleStatus = getScheduleStatus(partnerBlocks);
 
   const [viewerState, setViewerState] = useState<{
     isOpen: boolean;
@@ -126,7 +194,7 @@ export default function HomeHeader({}: HomeHeaderProps) {
 
       {/* Couple Row */}
       <div className="flex items-center justify-center">
-        <div className="flex items-center gap-6">
+        <div className="flex items-start gap-6">
           {/* My Profile */}
           <div className="flex flex-col items-center">
             <div
@@ -148,19 +216,16 @@ export default function HomeHeader({}: HomeHeaderProps) {
             <span className="text-[11px] mt-1.5 text-gray-700 font-bold tracking-tight">
               {myProfile?.nickname || "나"}
             </span>
-            {myCurrentSchedule && (
-              <button
-                type="button"
+            {myScheduleStatus && (
+              <ScheduleStatusBadge
+                status={myScheduleStatus}
                 onClick={() => navigate("/calendar?tab=timetable")}
-                className="mt-1 px-2 py-0.5 rounded-md bg-gray-100/80 text-[10px] font-medium text-gray-600 max-w-[84px] truncate hover:bg-gray-200/80 transition-colors"
-              >
-                {myCurrentSchedule}
-              </button>
+              />
             )}
           </div>
 
           {/* D-Day */}
-          <div className="flex flex-col items-center px-2">
+          <div className="flex flex-col items-center px-2 pt-2">
             <div
               onClick={() => setIsAnniversaryModalOpen(true)}
               className="bg-rose-50/70 px-4 py-1.5 rounded-full flex items-center gap-1.5 border border-rose-100/50 cursor-pointer transition-transform active:scale-95 hover:bg-rose-100/50 shadow-2xs"
@@ -208,14 +273,11 @@ export default function HomeHeader({}: HomeHeaderProps) {
               <span className="text-[11px] text-gray-700 font-bold tracking-tight leading-none">
                 {partnerProfile?.nickname || "파트너"}
               </span>
-              {partnerCurrentSchedule ? (
-                <button
-                  type="button"
+              {partnerScheduleStatus ? (
+                <ScheduleStatusBadge
+                  status={partnerScheduleStatus}
                   onClick={() => navigate("/calendar?tab=timetable")}
-                  className="mt-1 px-2 py-0.5 rounded-md bg-gray-100/80 text-[10px] font-medium text-gray-600 max-w-[84px] truncate hover:bg-gray-200/80 transition-colors"
-                >
-                  {partnerCurrentSchedule}
-                </button>
+                />
               ) : activeStatus ? (
                 <span
                   className={`text-[9px] font-bold mt-1 ${activeStatus === "접속중" ? "text-green-500" : "text-gray-400"}`}

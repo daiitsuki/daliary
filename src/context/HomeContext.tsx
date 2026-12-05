@@ -49,7 +49,7 @@ export const HomeProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!couple?.id) return [];
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, nickname, avatar_url, last_active_at')
+        .select('id, nickname, avatar_url, last_active_at, birth_date')
         .eq('couple_id', couple.id);
       if (error) throw error;
       return data as Profile[];

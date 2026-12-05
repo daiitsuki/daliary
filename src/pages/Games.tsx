@@ -240,11 +240,6 @@ export default function Games() {
                     <h3 className="truncate text-[14px] font-black text-gray-800">
                       {game.title}
                     </h3>
-                    {(game as any).isNew && (
-                      <span className="flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded-full bg-rose-500 text-[8px] font-black text-white">
-                        N
-                      </span>
-                    )}
                   </div>
                   <p className="line-clamp-1 w-full text-center text-[10px] font-bold text-gray-400">
                     {game.desc}

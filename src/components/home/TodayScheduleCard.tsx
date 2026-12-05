@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Calendar, ChevronRight } from "lucide-react";
+import { Calendar, ChevronRight, Repeat } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabase";
 import { useCouple, useHomeData } from "../../hooks";
@@ -14,6 +14,7 @@ interface TodaySchedule {
   start_date: string;
   end_date: string;
   writer_id: string;
+  recurrence_type?: string | null;
 }
 
 export default function TodayScheduleCard() {
@@ -30,13 +31,10 @@ export default function TodayScheduleCard() {
     queryFn: async () => {
       if (!couple?.id || !profile?.id) return [];
 
-      const { data, error } = await supabase
-        .from("schedules")
-        .select("id, couple_id, writer_id, title, start_date, end_date, color, category")
-        .eq("couple_id", couple.id)
-        .lte("start_date", today)
-        .gte("end_date", today)
-        .order("created_at", { ascending: true });
+      const { data, error } = await supabase.rpc("get_schedules_for_date", {
+        p_couple_id: couple.id,
+        p_date: today,
+      });
 
       if (error) throw error;
 
@@ -55,7 +53,8 @@ export default function TodayScheduleCard() {
       }) as TodaySchedule[];
     },
     enabled: !!couple?.id && !!profile?.id,
-    staleTime: 1000 * 60 * 5,
+    staleTime: 1000 * 60,
+    refetchOnWindowFocus: true,
   });
 
   if (isLoading) {
@@ -113,6 +112,13 @@ export default function TodayScheduleCard() {
                 <span className="truncate font-semibold text-gray-800">
                   {item.title}
                 </span>
+                {item.recurrence_type && (
+                  <Repeat
+                    size={12}
+                    strokeWidth={2.5}
+                    className="ml-auto shrink-0 text-gray-400"
+                  />
+                )}
               </div>
             ))}
           </div>

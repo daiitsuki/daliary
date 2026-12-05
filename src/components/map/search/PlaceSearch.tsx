@@ -19,6 +19,10 @@ interface PlaceSearchProps {
   targetPlace?: Place | null;
 }
 
+// 네이버 지도 검색 URL 생성 (장소명만 검색)
+const getNaverMapUrl = (name: string) =>
+  `https://map.naver.com/p/search/${encodeURIComponent(name)}`;
+
 const PlaceSearch = ({ targetPlace }: PlaceSearchProps) => {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -35,12 +39,6 @@ const PlaceSearch = ({ targetPlace }: PlaceSearchProps) => {
   } | null>(null);
   const [map, setMap] = useState<kakao.maps.Map | null>(null);
   const [isVisitFormOpen, setIsVisitFormOpen] = useState(false);
-
-  // 네이버 지도 열기 함수 (장소명만 검색)
-  const openNaverMap = (name: string) => {
-    const query = encodeURIComponent(name);
-    window.open(`https://map.naver.com/p/search/${query}`, "_blank");
-  };
 
   // 1. 현재 위치 가져오기
   useEffect(() => {
@@ -118,6 +116,20 @@ const PlaceSearch = ({ targetPlace }: PlaceSearchProps) => {
     refresh();
   }, [refresh, queryClient]);
 
+  const activePin = selectedPlace
+    ? {
+        lat: parseFloat(selectedPlace.y),
+        lng: parseFloat(selectedPlace.x),
+        name: selectedPlace.place_name,
+      }
+    : targetPlace
+      ? {
+          lat: targetPlace.lat,
+          lng: targetPlace.lng,
+          name: targetPlace.name,
+        }
+      : null;
+
   return (
     <div className="relative w-full h-full bg-white overflow-hidden">
       {/* 지도 영역: 전체 화면 */}
@@ -140,16 +152,20 @@ const PlaceSearch = ({ targetPlace }: PlaceSearchProps) => {
             />
           )}
 
-          {selectedPlace && (
+          {activePin && (
             <CustomOverlayMap
-              position={{
-                lat: parseFloat(selectedPlace.y),
-                lng: parseFloat(selectedPlace.x),
-              }}
+              position={{ lat: activePin.lat, lng: activePin.lng }}
               yAnchor={1.2}
+              zIndex={20}
+              clickable={true}
             >
-              <div
-                onClick={() => openNaverMap(selectedPlace.place_name)}
+              <a
+                href={getNaverMapUrl(activePin.name)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
                 className="group relative flex flex-col items-center cursor-pointer pointer-events-auto active:scale-95 transition-all duration-200 animate-float"
               >
                 <div className="flex items-center gap-2 px-3 py-2 bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.15)] border-2 border-rose-500 mb-[-2px] whitespace-nowrap">
@@ -157,35 +173,12 @@ const PlaceSearch = ({ targetPlace }: PlaceSearchProps) => {
                     <MapPin size={12} className="text-rose-500 fill-rose-500" />
                   </div>
                   <span className="text-xs font-black text-rose-500 pr-1">
-                    {selectedPlace.place_name}
+                    {activePin.name}
                   </span>
                   <ExternalLink size={10} className="text-rose-300" />
                 </div>
                 <div className="w-3 h-3 bg-white rotate-45 border-r-2 border-b-2 border-rose-500 shadow-[4px_4px_10px_rgba(0,0,0,0.05)]"></div>
-              </div>
-            </CustomOverlayMap>
-          )}
-
-          {targetPlace && !selectedPlace && (
-            <CustomOverlayMap
-              position={{ lat: targetPlace.lat, lng: targetPlace.lng }}
-              yAnchor={1.2}
-            >
-              <div
-                onClick={() => openNaverMap(targetPlace.name)}
-                className="group relative flex flex-col items-center cursor-pointer pointer-events-auto active:scale-95 transition-all duration-200 animate-float"
-              >
-                <div className="flex items-center gap-2 px-3 py-2 bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.15)] border-2 border-rose-500 mb-[-2px] whitespace-nowrap">
-                  <div className="p-1 bg-rose-50 rounded-lg">
-                    <MapPin size={12} className="text-rose-500 fill-rose-500" />
-                  </div>
-                  <span className="text-xs font-black text-rose-500 pr-1">
-                    {targetPlace.name}
-                  </span>
-                  <ExternalLink size={10} className="text-rose-300" />
-                </div>
-                <div className="w-3 h-3 bg-white rotate-45 border-r-2 border-b-2 border-rose-500 shadow-[4px_4px_10px_rgba(0,0,0,0.05)]"></div>
-              </div>
+              </a>
             </CustomOverlayMap>
           )}
         </Map>
